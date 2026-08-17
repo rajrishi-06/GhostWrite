@@ -6,12 +6,14 @@ a hand-edited or out-of-date config file can never put the app into an
 unusable state - unknown keys are dropped and out-of-range values are
 clamped back into their legal span rather than crashing the editor.
 """
+
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, Optional, Sequence
+from typing import Any, Callable
 
 from app.utils import paths
 from app.utils.atomic import read_json, write_json_atomic
@@ -26,9 +28,9 @@ class Setting:
 
     default: Any
     kind: type
-    minimum: Optional[float] = None
-    maximum: Optional[float] = None
-    choices: Optional[Sequence[Any]] = None
+    minimum: float | None = None
+    maximum: float | None = None
+    choices: Sequence[Any] | None = None
 
     def coerce(self, value: Any) -> Any:
         """Return ``value`` converted and clamped, or the default if unusable."""
@@ -59,7 +61,7 @@ THEMES = ("midnight", "paper", "focus", "sepia", "contrast")
 DELETION_MODES = ("character", "word", "line", "fade")
 GOAL_KINDS = ("none", "words", "minutes")
 
-SCHEMA: Dict[str, Setting] = {
+SCHEMA: dict[str, Setting] = {
     # --- the decay mechanic -------------------------------------------------
     "inactivity_timeout": Setting(5.0, float, minimum=1.0, maximum=60.0),
     "deletion_mode": Setting("word", str, choices=DELETION_MODES),
@@ -93,7 +95,7 @@ SCHEMA: Dict[str, Setting] = {
     "export_format": Setting("md", str, choices=("md", "txt")),
 }
 
-DEFAULT_CONFIG: Dict[str, Any] = {key: item.default for key, item in SCHEMA.items()}
+DEFAULT_CONFIG: dict[str, Any] = {key: item.default for key, item in SCHEMA.items()}
 
 # Keys renamed between 0.x and 1.0.
 _ALIASES = {"fullscreen_mode": None}
@@ -107,7 +109,7 @@ class Config:
 
     DEFAULT_CONFIG = DEFAULT_CONFIG
 
-    def __init__(self, config_path: Optional[str] = None):
+    def __init__(self, config_path: str | None = None):
         """Load settings, creating the file with defaults on first run.
 
         Args:
@@ -120,7 +122,7 @@ class Config:
         self.settings = self.load()
 
     # ------------------------------------------------------------------ load
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         """Read settings from disk, validating every value.
 
         Returns:
@@ -139,7 +141,7 @@ class Config:
 
         return self._validate(raw)
 
-    def _validate(self, raw: Dict[str, Any]) -> Dict[str, Any]:
+    def _validate(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Coerce a raw dictionary into a valid settings dictionary."""
         settings = dict(DEFAULT_CONFIG)
 
@@ -161,13 +163,13 @@ class Config:
         return settings
 
     # ------------------------------------------------------------------ save
-    def _write(self, settings: Dict[str, Any]) -> None:
+    def _write(self, settings: dict[str, Any]) -> None:
         try:
             write_json_atomic(self.config_path, settings)
         except OSError as error:
             log.error("Could not save settings to %s: %s", self.config_path, error)
 
-    def save(self, settings: Optional[Dict[str, Any]] = None) -> None:
+    def save(self, settings: dict[str, Any] | None = None) -> None:
         """Persist settings to disk.
 
         Args:
@@ -184,7 +186,7 @@ class Config:
             self.save()
 
     @contextmanager
-    def batch(self) -> Iterator["Config"]:
+    def batch(self) -> Iterator[Config]:
         """Group many writes into a single disk write.
 
         Used for high-frequency controls such as the timeout slider, which
@@ -238,7 +240,7 @@ class Config:
         self._notify(key, coerced)
         return coerced
 
-    def update(self, settings: Dict[str, Any]) -> None:
+    def update(self, settings: dict[str, Any]) -> None:
         """Set several values at once with a single disk write."""
         with self.batch():
             for key, value in settings.items():

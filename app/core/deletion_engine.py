@@ -18,6 +18,7 @@ is touched), announces programmatic edits via :attr:`is_applying` so the
 editor can tell them apart from real typing, and renders fades with
 character formats that leave the stylesheet alone.
 """
+
 from __future__ import annotations
 
 import re
@@ -27,8 +28,11 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QTextEdit
 
-#: Characters that count as part of a word when deleting word-by-word.
-_WORD_TAIL = re.compile(r"[^\s]+\s*$", re.UNICODE)
+#: The trailing word plus the whitespace on either side of it. Matching the
+#: *leading* whitespace too is what makes word mode feel like holding down
+#: Ctrl+Backspace; without it every step left a dangling space behind and
+#: the caret sat one column adrift of the text.
+_WORD_TAIL = re.compile(r"\s*\S+\s*$", re.UNICODE)
 
 #: How many trailing characters glow as decay approaches.
 EMBER_WINDOW = 28
@@ -64,13 +68,13 @@ class DeletionMode(Enum):
         """One-line explanation shown in settings."""
         return {
             DeletionMode.CHARACTER: "Letters vanish one at a time - a slow, tense unravelling.",
-            DeletionMode.WORD: "Whole words disappear. Fast enough to hurt, readable enough to chase.",
+            DeletionMode.WORD: "Whole words go at once. Fast to lose, slow enough to chase.",
             DeletionMode.LINE: "Entire lines go at once. Brutal.",
             DeletionMode.FADE: "Text dims to nothing before it is removed. The gentlest mode.",
         }[self]
 
     @classmethod
-    def from_string(cls, value: str) -> "DeletionMode":
+    def from_string(cls, value: str) -> DeletionMode:
         """Parse a config string, falling back to word mode."""
         try:
             return cls(str(value).lower())

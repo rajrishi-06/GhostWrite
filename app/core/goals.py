@@ -11,10 +11,10 @@ goal is met, which is the constraint that made this genre of app famous.
 There is always an explicit escape hatch (:meth:`abandon`) so the mode is a
 commitment device, not a trap.
 """
+
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
@@ -27,7 +27,7 @@ class GoalKind(Enum):
     MINUTES = "minutes"
 
     @classmethod
-    def from_string(cls, value: str) -> "GoalKind":
+    def from_string(cls, value: str) -> GoalKind:
         """Parse a config string, falling back to no goal."""
         try:
             return cls(str(value).lower())
@@ -135,8 +135,9 @@ class SessionGoal(QObject):
         self._abandoned = True
         self.abandoned.emit()
 
-    def reset(self, kind: Optional[GoalKind] = None, target: Optional[int] = None,
-              hardcore: Optional[bool] = None) -> None:
+    def reset(
+        self, kind: GoalKind | None = None, target: int | None = None, hardcore: bool | None = None
+    ) -> None:
         """Start a fresh goal, optionally changing its terms."""
         if kind is not None:
             self.kind = kind

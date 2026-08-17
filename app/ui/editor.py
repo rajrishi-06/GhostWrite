@@ -17,15 +17,21 @@ four buttons; at the default window size it overflowed into a ``»`` chevron
 and the save button was unreachable. It is now a plain frame with a spacer,
 so it degrades by eliding rather than hiding controls.
 """
+
 from __future__ import annotations
 
-from typing import Optional
-
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import (QColor, QFont, QFontMetricsF, QKeyEvent, QTextCursor,
-                         QTextOption)
-from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel,
-                             QPushButton, QTextEdit, QVBoxLayout, QWidget)
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QKeyEvent, QTextCursor, QTextOption
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.core.deletion_engine import DeletionEngine, DeletionMode
 from app.core.goals import GoalKind, SessionGoal
@@ -73,7 +79,7 @@ class EditorWidget(QWidget):
     goal_requested = pyqtSignal()
     notify = pyqtSignal(str, str)
 
-    def __init__(self, config: Config, history: Optional[HistoryStore] = None):
+    def __init__(self, config: Config, history: HistoryStore | None = None):
         """
         Args:
             config: Application configuration.
@@ -635,9 +641,7 @@ class EditorWidget(QWidget):
                     QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
                 )
                 selection.cursor = cursor
-                selection.format.setForeground(
-                    self._dimmed_text()
-                )
+                selection.format.setForeground(self._dimmed_text())
                 selections.append(selection)
             block = block.next()
 
@@ -650,7 +654,7 @@ class EditorWidget(QWidget):
     # =====================================================================
     # window modes and lifecycle
     # =====================================================================
-    def toggle_fullscreen(self, is_fullscreen: Optional[bool] = None) -> None:
+    def toggle_fullscreen(self, is_fullscreen: bool | None = None) -> None:
         """Show or hide the chrome for distraction-free writing.
 
         Args:

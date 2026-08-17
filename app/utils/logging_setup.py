@@ -4,6 +4,7 @@ The pre-1.0 code printed diagnostics to stdout, which is invisible when the
 app is launched from a desktop icon. Log to a size-capped file in the user
 data directory instead, and mirror to stderr when developing.
 """
+
 from __future__ import annotations
 
 import logging

@@ -10,10 +10,10 @@ Here a theme is a flat set of tokens. One function turns tokens into QSS,
 one call applies it to the whole ``QApplication``, and every widget -
 including dialogs and message boxes - inherits it.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List
 
 
 @dataclass(frozen=True)
@@ -25,21 +25,21 @@ class Theme:
     description: str
     dark: bool
 
-    canvas: str          # window background
-    surface: str         # chrome: header, status bar, dialogs
+    canvas: str  # window background
+    surface: str  # chrome: header, status bar, dialogs
     surface_raised: str  # controls sitting on the surface
     border: str
 
-    text: str            # writing surface text
-    text_muted: str      # secondary chrome text
-    text_faint: str      # placeholder / disabled
+    text: str  # writing surface text
+    text_muted: str  # secondary chrome text
+    text_faint: str  # placeholder / disabled
 
-    accent: str          # primary interactive colour
-    accent_text: str     # text on top of the accent
-    safe: str            # countdown: plenty of time
-    warn: str            # countdown: running out
-    danger: str          # decay in progress
-    success: str         # goal met, work saved
+    accent: str  # primary interactive colour
+    accent_text: str  # text on top of the accent
+    safe: str  # countdown: plenty of time
+    warn: str  # countdown: running out
+    danger: str  # decay in progress
+    success: str  # goal met, work saved
 
     selection: str
 
@@ -49,7 +49,7 @@ class Theme:
         return self.canvas
 
 
-THEMES: Dict[str, Theme] = {
+THEMES: dict[str, Theme] = {
     "midnight": Theme(
         key="midnight",
         name="Midnight",
@@ -160,7 +160,7 @@ def get_theme(key: str) -> Theme:
     return THEMES.get(str(key).lower(), THEMES[DEFAULT_THEME])
 
 
-def theme_keys() -> List[str]:
+def theme_keys() -> list[str]:
     """Return theme keys in display order."""
     return list(THEMES.keys())
 

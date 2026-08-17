@@ -4,16 +4,23 @@ Qt's stock widgets cover forms well but say nothing useful about *time
 running out*, which is the one thing this app must communicate
 continuously. These four fill that gap.
 """
+
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Sequence
 from datetime import date
-from typing import List, Optional, Sequence, Tuple
 
-from PyQt6.QtCore import (QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt,
-                          QTimer, pyqtProperty)
+from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import (QGraphicsOpacityEffect, QHBoxLayout, QLabel,
-                             QSizePolicy, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QGraphicsOpacityEffect,
+    QHBoxLayout,
+    QLabel,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.ui.theme import Theme
 
@@ -39,7 +46,7 @@ class DecayBar(QWidget):
 
     HEIGHT = 3
 
-    def __init__(self, parent: Optional[QWidget] = None):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedHeight(self.HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -119,7 +126,7 @@ class GoalRing(QWidget):
 
     SIZE = 22
 
-    def __init__(self, parent: Optional[QWidget] = None):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedSize(self.SIZE, self.SIZE)
         self._fraction = 0.0
@@ -164,11 +171,11 @@ class GoalRing(QWidget):
 class Sparkline(QWidget):
     """A tiny bar chart of daily word counts for the stats dashboard."""
 
-    def __init__(self, parent: Optional[QWidget] = None):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setMinimumHeight(64)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self._data: List[Tuple[date, int]] = []
+        self._data: list[tuple[date, int]] = []
         self._accent = QColor("#7c8cf8")
         self._track = QColor("#26262d")
         self._text = QColor("#9b9aa5")
@@ -180,7 +187,7 @@ class Sparkline(QWidget):
         self._text = QColor(theme.text_faint)
         self.update()
 
-    def set_data(self, data: Sequence[Tuple[date, int]]) -> None:
+    def set_data(self, data: Sequence[tuple[date, int]]) -> None:
         """Set ``(day, word_count)`` pairs, oldest first."""
         self._data = list(data)
         self.update()
@@ -263,7 +270,7 @@ class Toast(QWidget):
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self._fade_out)
 
-        self._theme: Optional[Theme] = None
+        self._theme: Theme | None = None
         self.hide()
 
     def apply_theme(self, theme: Theme) -> None:
@@ -339,10 +346,8 @@ class Toast(QWidget):
         self._animation.start()
 
     def _finish_hide(self) -> None:
-        try:
+        with contextlib.suppress(TypeError):
             self._animation.finished.disconnect(self._finish_hide)
-        except TypeError:
-            pass
         if self._effect.opacity() <= 0.01:
             self.hide()
 
@@ -350,7 +355,7 @@ class Toast(QWidget):
 class MetricTile(QWidget):
     """A large number with a caption, used across the stats dashboard."""
 
-    def __init__(self, label: str, value: str = "0", parent: Optional[QWidget] = None):
+    def __init__(self, label: str, value: str = "0", parent: QWidget | None = None):
         super().__init__(parent)
 
         layout = QVBoxLayout(self)

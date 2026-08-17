@@ -3,14 +3,22 @@
 A timeout alone is a threat; a goal is a reason to keep going. This dialog
 opens on demand (Ctrl+G) and sets the finish line for the current session.
 """
+
 from __future__ import annotations
 
-from typing import Optional, Tuple
-
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox,
-                             QHBoxLayout, QLabel, QPushButton, QRadioButton,
-                             QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QRadioButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.core.goals import GoalKind
 from app.utils.config import Config
@@ -19,7 +27,7 @@ from app.utils.config import Config
 class SessionDialog(QDialog):
     """Pick a goal for this session."""
 
-    def __init__(self, config: Config, parent: Optional[QWidget] = None):
+    def __init__(self, config: Config, parent: QWidget | None = None):
         """
         Args:
             config: Configuration supplying the remembered defaults.
@@ -126,7 +134,7 @@ class SessionDialog(QDialog):
         if self.free_radio.isChecked():
             self.hardcore_check.setChecked(False)
 
-    def result_goal(self) -> Tuple[GoalKind, int, bool]:
+    def result_goal(self) -> tuple[GoalKind, int, bool]:
         """Return the chosen ``(kind, target, hardcore)``."""
         if self.words_radio.isChecked():
             return GoalKind.WORDS, self.words_spin.value(), self.hardcore_check.isChecked()

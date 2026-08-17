@@ -8,6 +8,7 @@ never clobbers a user's settings.
 Set ``GHOSTWRITE_DATA_DIR`` to override the root - the test-suite uses it,
 and it also makes portable/USB-stick installs possible.
 """
+
 from __future__ import annotations
 
 import os

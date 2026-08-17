@@ -3,6 +3,7 @@
 Entry point. Run with ``python main.py`` or, after ``pip install -e .``,
 with the ``ghostwrite`` command.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -33,12 +34,8 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--theme",
         help="Start with a specific theme (midnight, paper, focus, sepia, contrast).",
     )
-    parser.add_argument(
-        "--timeout", type=float, help="Seconds of stillness before decay begins."
-    )
-    parser.add_argument(
-        "--fullscreen", action="store_true", help="Start in distraction-free mode."
-    )
+    parser.add_argument("--timeout", type=float, help="Seconds of stillness before decay begins.")
+    parser.add_argument("--fullscreen", action="store_true", help="Start in distraction-free mode.")
     parser.add_argument("--verbose", action="store_true", help="Log debug output to stderr.")
     return parser.parse_args(argv)
 

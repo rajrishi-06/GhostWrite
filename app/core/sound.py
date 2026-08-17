@@ -9,13 +9,14 @@ Audio is strictly optional. If ``PyQt6.QtMultimedia`` is missing or the
 machine has no output device (CI, servers, minimal containers), every call
 here becomes a no-op instead of an error.
 """
+
 from __future__ import annotations
 
+import contextlib
 import math
 import struct
 import wave
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 from app.utils import paths
 from app.utils.logging_setup import get_logger
@@ -36,7 +37,7 @@ class Cue:
 
 
 #: Each cue is a list of ``(frequency_hz, duration_s, amplitude)`` segments.
-_RECIPES: Dict[str, List[Tuple[float, float, float]]] = {
+_RECIPES: dict[str, list[tuple[float, float, float]]] = {
     # A soft, dry tick - a metronome for the last seconds.
     Cue.WARNING: [(880.0, 0.045, 0.28)],
     # A descending pair: something is being taken away.
@@ -48,7 +49,7 @@ _RECIPES: Dict[str, List[Tuple[float, float, float]]] = {
 }
 
 
-def _render_wav(path: Path, segments: List[Tuple[float, float, float]]) -> None:
+def _render_wav(path: Path, segments: list[tuple[float, float, float]]) -> None:
     """Synthesise a short cue and write it as a 16-bit mono WAV.
 
     Each segment is a sine tone with an exponential decay envelope and a
@@ -64,7 +65,8 @@ def _render_wav(path: Path, segments: List[Tuple[float, float, float]]) -> None:
             envelope = math.exp(-4.0 * position)
             if index < attack:
                 envelope *= index / attack
-            sample = amplitude * envelope * math.sin(2.0 * math.pi * frequency * index / SAMPLE_RATE)
+            phase = 2.0 * math.pi * frequency * index / SAMPLE_RATE
+            sample = amplitude * envelope * math.sin(phase)
             frames += struct.pack("<h", int(max(-1.0, min(1.0, sample)) * 32767))
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,8 +88,8 @@ class SoundPlayer:
         """
         self.enabled = bool(enabled)
         self.volume = max(0.0, min(1.0, float(volume)))
-        self._effects: Dict[str, object] = {}
-        self._available: Optional[bool] = None
+        self._effects: dict[str, object] = {}
+        self._available: bool | None = None
 
     # ------------------------------------------------------------ settings
     def set_enabled(self, enabled: bool) -> None:
@@ -100,10 +102,8 @@ class SoundPlayer:
         """Set playback volume from 0.0 to 1.0."""
         self.volume = max(0.0, min(1.0, float(volume)))
         for effect in self._effects.values():
-            try:
+            with contextlib.suppress(Exception):  # pragma: no cover - backend specific
                 effect.setVolume(self.volume)  # type: ignore[attr-defined]
-            except Exception:  # pragma: no cover - backend specific
-                pass
 
     # ------------------------------------------------------------ playback
     def play(self, cue: str) -> None:

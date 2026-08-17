@@ -17,11 +17,12 @@ words produced, runs survived) from what is *left* (current word count), and
 counts the difference as loss - which is the number this app exists to make
 you feel.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
 from PyQt6.QtCore import QElapsedTimer, QObject, QTimer, pyqtSignal
 
@@ -61,7 +62,7 @@ class SessionStats:
     runs_lost: int = 0
     wpm: float = 0.0
 
-    def as_dict(self) -> Dict[str, Any]:
+    def as_dict(self) -> dict[str, Any]:
         """Return the stats as a plain dictionary for signals and tests."""
         return {
             "words": self.words,
@@ -96,7 +97,7 @@ class SessionManager(QObject):
     streak_updated = pyqtSignal(float)
     autosave_due = pyqtSignal()
 
-    def __init__(self, auto_save_interval: int = 30, history: Optional[HistoryStore] = None):
+    def __init__(self, auto_save_interval: int = 30, history: HistoryStore | None = None):
         """
         Args:
             auto_save_interval: Seconds between recovery snapshots.
@@ -146,7 +147,7 @@ class SessionManager(QObject):
         self._heartbeat.start()
         self._emit()
 
-    def end_session(self, goal: Optional["GoalSummary"] = None) -> Optional[SessionRecord]:
+    def end_session(self, goal: GoalSummary | None = None) -> SessionRecord | None:
         """Finish the session, persist it, and return the stored record.
 
         Args:
@@ -250,7 +251,7 @@ class SessionManager(QObject):
         self._emit()
 
     # ------------------------------------------------------------- readings
-    def get_statistics(self) -> Dict[str, Any]:
+    def get_statistics(self) -> dict[str, Any]:
         """Return the current statistics as a dictionary."""
         self._refresh_derived()
         return self.stats.as_dict()

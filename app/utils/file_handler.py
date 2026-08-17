@@ -8,13 +8,13 @@ Two distinct jobs live here:
   live in the app data directory and are the safety net that makes a
   text-destroying app trustworthy.
 """
+
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
 
 from app.utils import paths
 from app.utils.atomic import write_text_atomic
@@ -55,7 +55,7 @@ def slugify(text: str, max_words: int = 6) -> str:
 class FileHandler:
     """File I/O for documents, autosaves and recovery snapshots."""
 
-    def __init__(self, default_directory: Optional[str | Path] = None):
+    def __init__(self, default_directory: str | Path | None = None):
         """
         Args:
             default_directory: Where saved documents are written. Defaults
@@ -68,9 +68,7 @@ class FileHandler:
         )
 
     # ----------------------------------------------------------- documents
-    def generate_filename(
-        self, extension: str = "md", prefix: str = "", text: str = ""
-    ) -> str:
+    def generate_filename(self, extension: str = "md", prefix: str = "", text: str = "") -> str:
         """Build a timestamped, content-derived filename.
 
         Args:
@@ -88,8 +86,8 @@ class FileHandler:
     def save_text(
         self,
         text: str,
-        filename: Optional[str] = None,
-        directory: Optional[str | Path] = None,
+        filename: str | None = None,
+        directory: str | Path | None = None,
         extension: str = "md",
     ) -> Path:
         """Write ``text`` to a document file atomically.
@@ -162,7 +160,7 @@ class FileHandler:
         return path.with_name(f"{path.stem}-{datetime.now():%H%M%S}{path.suffix}")
 
     # ----------------------------------------------------------- snapshots
-    def save_recovery(self, text: str, directory: Optional[str | Path] = None) -> Path:
+    def save_recovery(self, text: str, directory: str | Path | None = None) -> Path:
         """Overwrite the crash-recovery snapshot.
 
         A single rolling file rather than a pile of timestamped ones: the
@@ -173,7 +171,7 @@ class FileHandler:
         write_text_atomic(path, text)
         return path
 
-    def read_recovery(self, directory: Optional[str | Path] = None) -> Optional[str]:
+    def read_recovery(self, directory: str | Path | None = None) -> str | None:
         """Return the recovery snapshot's contents, or ``None`` if absent/empty."""
         target = Path(directory).expanduser() if directory else paths.sessions_dir()
         path = target / RECOVERY_NAME
@@ -183,7 +181,7 @@ class FileHandler:
             return None
         return content if content.strip() else None
 
-    def recovery_timestamp(self, directory: Optional[str | Path] = None) -> Optional[datetime]:
+    def recovery_timestamp(self, directory: str | Path | None = None) -> datetime | None:
         """Return when the recovery snapshot was last written."""
         target = Path(directory).expanduser() if directory else paths.sessions_dir()
         path = target / RECOVERY_NAME
@@ -192,12 +190,12 @@ class FileHandler:
         except OSError:
             return None
 
-    def clear_recovery(self, directory: Optional[str | Path] = None) -> bool:
+    def clear_recovery(self, directory: str | Path | None = None) -> bool:
         """Delete the recovery snapshot once its contents are safely saved."""
         target = Path(directory).expanduser() if directory else paths.sessions_dir()
         return self.delete_file(target / RECOVERY_NAME)
 
-    def archive_snapshot(self, text: str, directory: Optional[str | Path] = None) -> Path:
+    def archive_snapshot(self, text: str, directory: str | Path | None = None) -> Path:
         """Keep a dated copy of a finished session alongside the recovery file."""
         target = Path(directory).expanduser() if directory else paths.sessions_dir()
         name = datetime.now().strftime("session-%Y-%m-%d-%H%M%S.txt")
@@ -205,13 +203,13 @@ class FileHandler:
         write_text_atomic(path, text)
         return path
 
-    def list_session_files(self, directory: Optional[str | Path] = None) -> List[Snapshot]:
+    def list_session_files(self, directory: str | Path | None = None) -> list[Snapshot]:
         """List saved snapshots, newest first."""
         target = Path(directory).expanduser() if directory else paths.sessions_dir()
         if not target.is_dir():
             return []
 
-        snapshots: List[Snapshot] = []
+        snapshots: list[Snapshot] = []
         for path in target.iterdir():
             if path.suffix.lower() not in {".txt", ".md"} or not path.is_file():
                 continue

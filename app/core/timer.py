@@ -17,6 +17,7 @@ badly when the event loop is busy (exactly when someone is typing fast) and
 re-emitted ``timeout`` ten times a second forever. This one measures real
 elapsed time and emits each transition once.
 """
+
 from __future__ import annotations
 
 from enum import Enum

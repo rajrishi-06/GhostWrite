@@ -1,13 +1,12 @@
 """The application window: shortcuts, saving, recovery, lifecycle."""
+
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QApplication, QFileDialog, QMainWindow,
-                             QMessageBox, QWidget)
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QWidget
 
 from app.core.goals import GoalKind
 from app.ui.editor import EditorWidget
@@ -26,7 +25,7 @@ log = get_logger("window")
 class MainWindow(QMainWindow):
     """Hosts the editor and owns everything outside the writing surface."""
 
-    def __init__(self, config: Optional[Config] = None):
+    def __init__(self, config: Config | None = None):
         """
         Args:
             config: Optional pre-built configuration, mainly for tests.
@@ -36,7 +35,7 @@ class MainWindow(QMainWindow):
         self.config = config if config is not None else Config()
         self.history = HistoryStore()
         self.file_handler = FileHandler(self.config.get("output_directory") or None)
-        self._last_saved_path: Optional[Path] = None
+        self._last_saved_path: Path | None = None
         self._dirty_since_save = False
 
         self.setWindowTitle("GhostWrite")

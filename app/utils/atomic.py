@@ -6,6 +6,7 @@ which writes to a sibling temp file, flushes it to disk, and then renames
 it over the target. A power cut leaves either the old file or the new one,
 never a half-written one.
 """
+
 from __future__ import annotations
 
 import json
@@ -47,7 +48,7 @@ def write_json_atomic(path: Path, payload: Any, indent: int = 2) -> None:
 def read_json(path: Path, default: Any = None) -> Any:
     """Read JSON from ``path``, returning ``default`` if it is missing or corrupt."""
     try:
-        with open(path, "r", encoding="utf-8") as stream:
+        with open(path, encoding="utf-8") as stream:
             return json.load(stream)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return default

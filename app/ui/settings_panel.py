@@ -6,17 +6,30 @@ requiring a restart. The 0.x dialog exposed a "Warning Time" spin box that
 was hard-coded to 2 and never persisted anywhere; every control here round
 -trips through :class:`~app.utils.config.Config`.
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                             QDoubleSpinBox, QFontComboBox, QFormLayout,
-                             QGroupBox, QHBoxLayout, QLabel, QMessageBox,
-                             QPushButton, QSlider, QSpinBox, QTabWidget,
-                             QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFontComboBox,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSlider,
+    QSpinBox,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.core.deletion_engine import DeletionMode
 from app.ui.theme import THEMES
@@ -26,7 +39,7 @@ from app.utils.config import Config
 class SettingsPanel(QDialog):
     """Preferences, grouped by what the writer is trying to change."""
 
-    def __init__(self, config: Config, parent: Optional[QWidget] = None):
+    def __init__(self, config: Config, parent: QWidget | None = None):
         """
         Args:
             config: Application configuration to read and write.

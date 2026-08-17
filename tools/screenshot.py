@@ -8,6 +8,7 @@ Used to produce the screenshots in the README without needing a display::
 Every shot is captured from the real widget tree, so the images cannot
 drift away from what the app actually looks like.
 """
+
 from __future__ import annotations
 
 import os
@@ -37,6 +38,9 @@ SAMPLE = (
 )
 
 
+_APPLICATION = None
+
+
 def _settle(milliseconds: int = 220) -> None:
     """Let Qt finish laying out and painting."""
     loop = QEventLoop()
@@ -58,7 +62,10 @@ def main() -> int:
     if not out.is_absolute():
         out = REPO_ROOT / out
 
-    app = QApplication(sys.argv[:1])
+    # Kept in a module-level name: a local would be garbage-collected and
+    # every subsequent widget construction would abort.
+    global _APPLICATION
+    _APPLICATION = QApplication(sys.argv[:1])
 
     from app.core.goals import GoalKind
     from app.ui.main_window import MainWindow

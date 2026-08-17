@@ -5,12 +5,13 @@ everything else away at exit. Keeping a small rolling log of sessions costs
 almost nothing and turns the app from a toy into something you can measure
 progress with: streak calendars, weekly word counts, personal bests.
 """
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from app.utils import paths
 from app.utils.atomic import read_json, write_json_atomic
@@ -51,11 +52,11 @@ class SessionRecord:
     def day(self) -> date:
         return self.started.date()
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, payload: Dict[str, Any]) -> "SessionRecord":
+    def from_dict(cls, payload: dict[str, Any]) -> SessionRecord:
         """Build a record from stored JSON, tolerating missing/extra fields."""
         known = {key: payload.get(key) for key in cls.__dataclass_fields__ if key in payload}
         record = cls(
@@ -85,13 +86,13 @@ class HistorySummary:
     goals_met: int = 0
     current_day_streak: int = 0
     days_written: int = 0
-    recent: List[SessionRecord] = field(default_factory=list)
+    recent: list[SessionRecord] = field(default_factory=list)
 
 
 class HistoryStore:
     """Append-only session log with lifetime aggregates."""
 
-    def __init__(self, path: Optional[str | Path] = None):
+    def __init__(self, path: str | Path | None = None):
         """
         Args:
             path: Override for the history file location.
@@ -100,7 +101,7 @@ class HistoryStore:
         self._data = self._load()
 
     # ------------------------------------------------------------------ io
-    def _load(self) -> Dict[str, Any]:
+    def _load(self) -> dict[str, Any]:
         raw = read_json(self.path)
 
         if not isinstance(raw, dict):
@@ -125,9 +126,9 @@ class HistoryStore:
             log.error("Could not write history to %s: %s", self.path, error)
 
     # -------------------------------------------------------------- records
-    def records(self) -> List[SessionRecord]:
+    def records(self) -> list[SessionRecord]:
         """Return all stored sessions, oldest first."""
-        out: List[SessionRecord] = []
+        out: list[SessionRecord] = []
         for payload in self._data.get("sessions", []):
             if isinstance(payload, dict):
                 try:
@@ -194,9 +195,9 @@ class HistoryStore:
             cursor -= timedelta(days=1)
         return streak
 
-    def daily_words(self, days: int = 14) -> List[tuple[date, int]]:
+    def daily_words(self, days: int = 14) -> list[tuple[date, int]]:
         """Return ``(day, words)`` for the last ``days`` days, oldest first."""
-        totals: Dict[date, int] = {}
+        totals: dict[date, int] = {}
         for record in self.records():
             totals[record.day] = totals.get(record.day, 0) + record.words
 

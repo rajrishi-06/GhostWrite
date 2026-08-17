@@ -1,70 +1,70 @@
 #!/usr/bin/env python3
+"""Double-click launcher for GhostWrite.
+
+Checks the Python version, installs PyQt6 if it is missing, then starts the
+app. Developers should prefer ``pip install -e .`` followed by the
+``ghostwrite`` command; this exists for writers who just want to run the
+thing without first learning what a virtualenv is.
 """
-Quick start script for Disappearing Text Writing Application.
-This script checks dependencies and launches the app.
-"""
-import sys
+
+from __future__ import annotations
+
+import importlib.util
 import subprocess
+import sys
+from pathlib import Path
+
+MINIMUM_PYTHON = (3, 9)
 
 
-def check_python_version():
-    """Check if Python version is compatible."""
-    if sys.version_info < (3, 8):
-        print("❌ Python 3.8 or higher is required.")
-        print(f"   Current version: {sys.version}")
+def check_python_version() -> bool:
+    """Report whether this interpreter is new enough."""
+    if sys.version_info < MINIMUM_PYTHON:
+        required = ".".join(str(part) for part in MINIMUM_PYTHON)
+        print(f"[x] Python {required} or newer is required.")
+        print(f"    This is Python {sys.version.split()[0]}.")
         return False
-    print(f"✅ Python version: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")
+
+    print(f"[ok] Python {sys.version.split()[0]}")
     return True
 
 
-def check_dependencies():
-    """Check if required packages are installed."""
-    try:
-        import PyQt6
-        print("✅ PyQt6 is installed")
+def check_dependencies() -> bool:
+    """Ensure PyQt6 is importable, installing it if necessary."""
+    if importlib.util.find_spec("PyQt6") is not None:
+        print("[ok] PyQt6 is installed")
         return True
-    except ImportError:
-        print("❌ PyQt6 is not installed")
-        print("\nInstalling dependencies...")
-        try:
-            subprocess.check_call([sys.executable, "-m", "pip", "install", "-r", "requirements.txt"])
-            print("✅ Dependencies installed successfully")
-            return True
-        except subprocess.CalledProcessError:
-            print("❌ Failed to install dependencies")
-            print("   Please run: pip install -r requirements.txt")
-            return False
 
-
-def main():
-    """Main function."""
-    print("=" * 50)
-    print("🔥 Disappearing Text Writing Application")
-    print("=" * 50)
-    print()
-    
-    # Check Python version
-    if not check_python_version():
-        sys.exit(1)
-    
-    # Check dependencies
-    if not check_dependencies():
-        sys.exit(1)
-    
-    print()
-    print("🚀 Starting application...")
-    print()
-    
-    # Import and run
+    print("[..] PyQt6 is missing; installing it now")
+    requirements = Path(__file__).parent / "requirements.txt"
     try:
-        from main import main as app_main
-        app_main()
-    except Exception as e:
-        print(f"❌ Error starting application: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-r", str(requirements)])
+    except (subprocess.CalledProcessError, OSError) as error:
+        print(f"[x] Automatic install failed: {error}")
+        print("    Run this yourself:  pip install -r requirements.txt")
+        return False
+
+    print("[ok] Dependencies installed")
+    return True
+
+
+def main() -> int:
+    """Check the environment, then hand off to the app."""
+    print("GhostWrite - write or vanish")
+    print("-" * 32)
+
+    if not check_python_version() or not check_dependencies():
+        return 1
+
+    print("[..] Starting\n")
+    try:
+        from main import main as run_app
+    except ImportError as error:
+        print(f"[x] Could not import the application: {error}")
+        return 1
+
+    return run_app()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

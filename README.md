@@ -1,215 +1,254 @@
-# � Disappearing Text Writing Application
+# GhostWrite
 
-A motivational writing tool that **automatically deletes text** if you stop typing, encouraging continuous, focused writing sessions.
+**A writing app that deletes your words if you stop typing.**
 
-## ✨ Features
+Stop for more than a few seconds and the page starts eating itself, one word
+at a time, from the end backwards. Start typing again and it stops. That is
+the whole idea.
 
-### Core Functionality
-- **Automatic text deletion** after configurable inactivity (default: 5 seconds)
-- **Multiple deletion modes**: Character-by-character, word-by-word, line-by-line, or fade-out
-- **Panic Save** (Ctrl+S): Instantly save your work when needed
-- **Auto-save**: Background saves every 30 seconds
-- **Session statistics**: Track words written, time spent, and deletions avoided
-- **Streak tracker**: Monitor your longest continuous writing session
-
-### Customization
-- Adjustable inactivity timeout and deletion speed
-- Customizable font family and size
-- Multiple themes (Dark, Light, Focus Mode)
-- Sound effects and visual warnings (toggleable)
-- Distraction-free fullscreen mode
-
-### Writing Safety
-- Encrypted local storage for auto-saves
-- Graceful shutdown with recovery save
-- Session history preservation
-- Export to `.txt` or `.md` formats
+![The GhostWrite editor](docs/images/editor-midnight.png)
 
 ---
 
-## 🚀 Setup Instructions
+## Why this exists
 
-### Prerequisites
-- Python 3.8 or higher
-- pip (Python package manager)
+Most first drafts die the same way: you write a sentence, read it back, decide
+it is not good enough, and rewrite it. Then you do it again. An hour later you
+have one excellent paragraph and no draft.
 
-### Installation
+The problem is not that you cannot write. It is that editing and drafting are
+different jobs, and doing them at the same time means doing neither well.
 
-1. **Clone or download** this repository
+GhostWrite makes the two incompatible. You cannot stop and reconsider, because
+stopping costs you words. The internal critic goes quiet — not because you
+talked it round, but because it does not have time. What is left is the part
+of you that just writes.
 
-2. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Run the application**:
-   ```bash
-   python main.py
-   ```
+It is a deliberately hostile tool for exactly one job: getting a bad first
+draft out of your head and onto a page. Edit somewhere else.
 
 ---
 
-## ⌨️ Keyboard Shortcuts
+## What it does
+
+### The decay
+
+A hairline bar under the header drains as your idle time runs out, shifting
+green → amber → red. In the final seconds the words that are about to go
+**glow red**, so you can see exactly what you are about to lose.
+
+![Words glowing as the countdown runs out](docs/images/editor-warning.png)
+
+Four decay modes:
+
+| Mode | What vanishes |
+|------|---------------|
+| **Character** | One letter at a time. A slow, tense unravelling. |
+| **Word** | Whole words. Fast enough to hurt, slow enough to chase. *(default)* |
+| **Line** | Entire lines at once. Brutal. |
+| **Fade** | Text dims to nothing before it is removed. The gentlest mode. |
+
+Decay accelerates the longer you stall, so a long pause is unrecoverable in a
+way a short one is not.
+
+### Session goals
+
+A timeout on its own is just a threat. A goal is a reason to keep going.
+
+![Choosing a session goal](docs/images/session.png)
+
+Set a word target or a time target. A ring in the header fills as you close
+in. In **hardcore mode** you cannot save until you reach it — the constraint
+that made this genre of app famous. There is always an escape hatch: abandon
+the goal and your work unlocks immediately.
+
+### Your work is not actually at risk
+
+The app destroys text on purpose, so it is careful about everything else:
+
+- **Rolling autosave** to a recovery snapshot every 30 seconds.
+- **Crash recovery** — unsaved work from a previous run is offered back to you
+  on the next launch.
+- **Atomic writes** everywhere, so a crash mid-save cannot corrupt a file.
+- **Panic save** (`Ctrl+S`) writes instantly and confirms with a toast that
+  does not steal focus. Saving mid-sentence never costs you a word.
+
+### Statistics that do not flatter you
+
+![Statistics dashboard](docs/images/stats.png)
+
+Every session is recorded: words written, words *lost* to decay, characters
+typed, active writing time, real WPM, longest unbroken typing run, day streak.
+The numbers separate what you actually typed from what survived — so the word
+count never quietly drops when decay eats a paragraph.
+
+### Five themes
+
+![Paper theme](docs/images/editor-paper.png)
+
+Midnight, Paper, Focus, Sepia, and a High Contrast option for low vision or
+bright rooms. Themes apply to the whole app, dialogs included.
+
+Also: a capped, centred text measure (~72 characters, the single biggest
+legibility win available), adjustable line height, optional paragraph focus
+that dims everything but the paragraph you are writing, and optional
+typewriter scrolling that keeps the current line centred.
+
+---
+
+## Install and run
+
+Requires Python 3.9 or newer.
+
+```bash
+git clone https://github.com/rajrishi-06/ghostwrite.git
+cd ghostwrite
+pip install -e .
+ghostwrite
+```
+
+Or, without installing:
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+If you would rather not touch a terminal at all, `python start.py` checks your
+Python version, installs the dependency, and launches the app.
+
+### Command line
+
+```bash
+ghostwrite                          # start empty
+ghostwrite draft.md                 # open an existing file
+ghostwrite --theme paper            # start with a theme
+ghostwrite --timeout 3 --fullscreen # three seconds of mercy, no chrome
+ghostwrite --verbose                # log to stderr
+```
+
+---
+
+## Keyboard shortcuts
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+S` | Panic Save (immediate save to file) |
-| `Ctrl+F` | Toggle fullscreen/focus mode |
-| `Esc` | Exit fullscreen mode |
-| `Ctrl+,` | Open settings panel |
-| `Ctrl+Q` | Quit application |
+| `Ctrl+S` | Save now |
+| `Ctrl+Shift+S` | Save as… |
+| `Ctrl+O` | Open a file |
+| `Ctrl+E` | Export |
+| `Ctrl+N` | New session |
+| `Ctrl+G` | Set a session goal |
+| `Ctrl+H` | Statistics |
+| `Ctrl+,` | Preferences |
+| `Ctrl+F` / `F11` | Distraction-free mode |
+| `Ctrl+Shift+T` | Next theme |
+| `Esc` | Leave distraction-free mode |
+| `Ctrl+Q` | Quit |
 
 ---
 
-## 🎨 How to Customize
+## Settings
 
-### Quick Settings
-Access settings via the toolbar or press `Ctrl+,`:
+![Preferences](docs/images/settings.png)
 
-- **Inactivity Timeout**: Adjust slider (1-30 seconds)
-- **Deletion Mode**: Choose from dropdown menu
-- **Theme**: Toggle between Dark, Light, and Focus modes
-- **Font**: Select family and size from settings panel
+Everything is adjustable from the preferences dialog (`Ctrl+,`) and applies
+immediately — no restart. Settings are stored per user, outside the source
+tree, so updating the app never touches them:
 
-### Advanced Configuration
-Edit `config.json` to modify default settings:
+| Platform | Location |
+|----------|----------|
+| Linux | `~/.local/share/ghostwrite/` |
+| macOS | `~/Library/Application Support/GhostWrite/` |
+| Windows | `%APPDATA%\GhostWrite\` |
 
-```json
-{
-  "inactivity_timeout": 5.0,      // Seconds before deletion starts
-  "deletion_mode": "character",    // character, word, line, or fade
-  "deletion_speed": 0.05,          // Seconds between deletions
-  "font_family": "Courier New",
-  "font_size": 16,
-  "theme": "dark",                 // dark, light, or focus
-  "sound_enabled": true,
-  "visual_warning": true,
-  "auto_save_interval": 30         // Seconds between auto-saves
-}
+Saved writing goes to `~/Documents/GhostWrite/` with filenames derived from
+your opening words, so `2026-08-17-1432-the-night-was-warm.md` is findable
+later. Set `GHOSTWRITE_DATA_DIR` to relocate app data (portable installs, or
+running two configurations side by side).
+
+---
+
+## How it works
+
+```
+app/
+├── core/
+│   ├── timer.py             DecayController — the countdown state machine
+│   ├── deletion_engine.py   Cursor-based removal, four modes, fade + ember
+│   ├── session_manager.py   Statistics and autosave scheduling
+│   ├── goals.py             Session goals and hardcore mode
+│   └── sound.py             Audio cues, synthesised at runtime
+├── ui/
+│   ├── main_window.py       Shortcuts, saving, recovery, lifecycle
+│   ├── editor.py            Writing surface and chrome
+│   ├── theme.py             Design tokens → application-wide stylesheet
+│   ├── widgets.py           Decay bar, goal ring, sparkline, toasts
+│   ├── settings_panel.py    Preferences
+│   ├── session_dialog.py    Goal picker
+│   └── stats_dialog.py      Statistics dashboard
+└── utils/
+    ├── paths.py             Per-platform data locations, legacy migration
+    ├── config.py            Schema-validated settings
+    ├── file_handler.py      Documents, snapshots, recovery
+    ├── history.py           Session history store
+    └── atomic.py            Crash-safe writes
 ```
 
----
+**The countdown** (`DecayController`) is a state machine driven by a monotonic
+clock: `IDLE → SAFE → WARNING → DECAYING`. It measures real elapsed time
+rather than accumulating per-tick increments, so a busy event loop — which is
+exactly what fast typing produces — cannot make it run slow.
 
-## 🎯 How It Works
+**The deletion engine** edits through a `QTextCursor`, touching only the span
+being removed, and raises an `is_applying` flag around its own edits. That
+flag is what lets the editor tell decay apart from typing; without it, the
+engine's own writes look identical to a keystroke and decay cancels itself.
 
-### The Disappearing Mechanism
-1. The app monitors keyboard activity in the text editor
-2. After you stop typing for the configured timeout, a countdown begins
-3. Text starts disappearing according to the selected deletion mode
-4. Resume typing to reset the timer and stop deletion
-
-### Deletion Modes Explained
-
-- **Character-by-character**: Deletes one character at a time from the end
-- **Word-by-word**: Removes entire words sequentially
-- **Line-by-line**: Deletes complete lines
-- **Fade**: Visual fade effect with delayed deletion (softer warning)
-
-### Session Management
-- Every keystroke updates the session timer
-- Auto-save creates timestamped backups in `app/assets/sessions/`
-- Panic saves create immediately accessible files in the project root
-- Session statistics persist between app launches
+**Statistics** are split into monotonic counters (characters typed, runs
+survived) and live readings (words on the page). Loss is the difference.
 
 ---
 
-## 🏗️ Architecture
+## Development
 
-### Project Structure
-```
-/app
- ├── main.py                    # Application entry point
- ├── ui/
- │    ├── editor.py            # Main editor widget with text area
- │    ├── settings_panel.py    # Customization controls
- ├── core/
- │    ├── timer.py             # Thread-safe inactivity timer
- │    ├── deletion_engine.py   # Deletion logic and modes
- │    ├── session_manager.py   # Auto-save and statistics
- ├── utils/
- │    ├── file_handler.py      # File I/O operations
- │    ├── config.py            # Configuration management
- └── assets/
-      └── sessions/            # Auto-saved session files
+```bash
+pip install -e ".[dev]"
+
+QT_QPA_PLATFORM=offscreen pytest    # 157 tests, no display needed
+ruff check . && ruff format --check .
+
+QT_QPA_PLATFORM=offscreen python tools/screenshot.py docs/images
 ```
 
-### Design Decisions
+The screenshots in this README are generated from the real widget tree by
+`tools/screenshot.py`, so they cannot drift away from what the app looks like.
 
-**Why PyQt6 over Tkinter?**
-- Superior text editing widgets (QTextEdit with rich formatting)
-- Thread-safe timer system (QTimer)
-- Native-looking UI with professional theming capabilities
-- Better performance for animations and visual effects
-
-**Architecture Pattern: MVC (Model-View-Controller)**
-- **Model**: Session data, configuration (utils/config.py)
-- **View**: Editor UI, settings panel (ui/)
-- **Controller**: Deletion engine, session manager (core/)
-
-**Thread Safety**
-- All timers use Qt's event loop (thread-safe by design)
-- No blocking operations on the main UI thread
-- File I/O happens asynchronously where possible
+CI runs the suite on Linux, macOS and Windows against Python 3.9 and 3.12.
 
 ---
 
-## 🛡️ Error Handling
+## Known limits
 
-- **Rapid typing**: No lag or crashes, even at 200+ WPM
-- **Empty text**: Gracefully handles edge cases (no crashes)
-- **Shutdown**: Always saves recovery file before exit
-- **Cross-platform**: Tested on Windows, macOS, and Linux
-
----
-
-## 📊 Session Statistics Tracked
-
-- **Words written**: Total count for current session
-- **Time spent**: Active writing time (excludes idle time)
-- **Characters typed**: Including spaces and punctuation
-- **Deletions avoided**: Times you resumed typing before deletion
-- **Current streak**: Continuous typing duration
-- **Best streak**: Longest uninterrupted session ever
+- **Audio cues are off by default** and require a working audio backend.
+  Where `QtMultimedia` or an output device is missing (servers, CI, minimal
+  containers), the app stays silent rather than failing.
+- **Undo is disabled by default.** That is the point, but you can turn it on
+  in Preferences → Behaviour if you want a softer version of the tool.
+- **Local storage is not encrypted.** Recovery snapshots are plain text in
+  your user data directory.
+- The distributed session history is capped at the most recent 500 sessions.
 
 ---
 
-## 🎓 Tips for Best Results
+## Credits
 
-1. **Start with a gentle timeout** (7-10 seconds) and gradually decrease
-2. **Use Focus Mode** for distraction-free writing
-3. **Enable visual warnings** if you're new to the concept
-4. **Disable undo** to embrace the forward-only mentality
-5. **Review session stats** to track your progress over time
+Built with Python and PyQt6. Inspired by [The Most Dangerous Writing
+App](https://www.squibler.io/dangerous-writing-prompt-app) and Flowstate, and
+by the observation that constraints are more effective than willpower.
 
----
-
-## 🐛 Troubleshooting
-
-**App won't start?**
-- Ensure Python 3.8+ is installed: `python --version`
-- Reinstall dependencies: `pip install -r requirements.txt --force-reinstall`
-
-**Text not deleting?**
-- Check that deletion mode is set (not "None")
-- Verify timeout isn't set too high in settings
-
-**Can't save files?**
-- Ensure you have write permissions in the project directory
-- Check disk space availability
+MIT licensed — see [LICENSE](LICENSE).
 
 ---
 
-## 📄 License
-
-MIT License - Feel free to modify and distribute.
-
----
-
-## 🙏 Credits
-
-Built with Python 3 and PyQt6.
-Inspired by productivity tools that encourage flow states through creative constraints.
-
----
-
-**Happy Writing! ✍️**
+**Now go and write something bad.**

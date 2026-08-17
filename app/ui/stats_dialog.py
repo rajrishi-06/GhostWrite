@@ -5,15 +5,23 @@ cramped status bar, discarding them at exit. Since sessions are now stored
 (see :mod:`app.utils.history`), they can be shown back: this dialog is the
 payoff for keeping the log.
 """
+
 from __future__ import annotations
 
-from typing import Optional
-
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout,
-                             QGroupBox, QHBoxLayout, QLabel, QListWidget,
-                             QListWidgetItem, QMessageBox, QPushButton,
-                             QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QGridLayout,
+    QGroupBox,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.ui.theme import Theme
 from app.ui.widgets import MetricTile, Sparkline
@@ -35,7 +43,7 @@ def format_duration(seconds: float) -> str:
 class StatsDialog(QDialog):
     """A dashboard of lifetime and recent writing statistics."""
 
-    def __init__(self, history: HistoryStore, theme: Theme, parent: Optional[QWidget] = None):
+    def __init__(self, history: HistoryStore, theme: Theme, parent: QWidget | None = None):
         """
         Args:
             history: Store to read sessions from.
@@ -134,7 +142,9 @@ class StatsDialog(QDialog):
                 f"  ·  best pace {summary.best_wpm:.0f} wpm"
             )
         else:
-            self.subtitle.setText("No sessions recorded yet. Write something and it will show up here.")
+            self.subtitle.setText(
+                "No sessions recorded yet. Write something and it will show up here."
+            )
 
         self.sparkline.set_data(self.history.daily_words(14))
 

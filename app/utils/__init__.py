@@ -1,1 +1,1 @@
-"""Utility Functions"""
+"""Paths, settings, files, history and crash-safe writes."""
