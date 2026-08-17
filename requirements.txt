@@ -1,2 +1,6 @@
+# Runtime dependency. Audio cues additionally use PyQt6.QtMultimedia, which
+# ships with the PyQt6 wheel; the app runs fine without a working audio
+# backend and simply stays silent.
 PyQt6>=6.6.0
-PyQt6-sip>=13.6.0
+
+# Development extras live in pyproject.toml:  pip install -e ".[dev]"

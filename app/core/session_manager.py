@@ -1,222 +1,309 @@
-"""Session management for tracking statistics and auto-saving."""
-from PyQt6.QtCore import QTimer, QObject, pyqtSignal
-from datetime import datetime, timedelta
-from typing import Dict, Any
-import json
-import os
+"""Session statistics and autosave scheduling.
+
+What "accurate" means here
+--------------------------
+The pre-1.0 stats were derived from the current buffer contents, which made
+them lie in ways that mattered:
+
+* ``words_written`` was ``len(buffer.split())``, so it went *down* when
+  decay ate a paragraph. You could write 400 words, lose 300, and be told
+  you had written 100.
+* ``characters_typed`` was ``len(buffer)`` - same problem.
+* "Deletions avoided" was incremented by the engine's own edits, so it
+  climbed while the writer sat perfectly still.
+
+This version separates what the writer *did* (monotonic: characters typed,
+words produced, runs survived) from what is *left* (current word count), and
+counts the difference as loss - which is the number this app exists to make
+you feel.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from PyQt6.QtCore import QElapsedTimer, QObject, QTimer, pyqtSignal
+
+from app.utils.history import HistoryStore, SessionRecord
+
+#: A pause longer than this stops counting toward active time and streaks.
+IDLE_CUTOFF = 4.0
+
+#: How often active-time bookkeeping runs, in milliseconds.
+_HEARTBEAT_MS = 500
+
+
+@dataclass(frozen=True)
+class GoalSummary:
+    """How a session's goal ended, recorded alongside its statistics."""
+
+    kind: str = "none"
+    target: int = 0
+    met: bool = False
+
+
+@dataclass
+class SessionStats:
+    """A snapshot of one writing session."""
+
+    words: int = 0
+    peak_words: int = 0
+    words_lost: int = 0
+    characters_typed: int = 0
+    characters_lost: int = 0
+    active_time: float = 0.0
+    session_duration: float = 0.0
+    current_streak: float = 0.0
+    longest_streak: float = 0.0
+    best_streak: float = 0.0
+    runs_survived: int = 0
+    runs_lost: int = 0
+    wpm: float = 0.0
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the stats as a plain dictionary for signals and tests."""
+        return {
+            "words": self.words,
+            "words_written": self.words,  # legacy key
+            "peak_words": self.peak_words,
+            "words_lost": self.words_lost,
+            "characters_typed": self.characters_typed,
+            "characters_lost": self.characters_lost,
+            "active_time": self.active_time,
+            "session_duration": self.session_duration,
+            "current_streak": self.current_streak,
+            "longest_streak": self.longest_streak,
+            "best_streak": self.best_streak,
+            "runs_survived": self.runs_survived,
+            "deletions_avoided": self.runs_survived,  # legacy key
+            "runs_lost": self.runs_lost,
+            "words_per_minute": self.wpm,
+            "wpm": self.wpm,
+        }
 
 
 class SessionManager(QObject):
-    """
-    Manages writing sessions, statistics, and auto-saving.
-    
+    """Tracks a writing session's statistics and drives autosave.
+
     Signals:
-        stats_updated: Emitted when statistics change
-        auto_saved: Emitted after successful auto-save
-        streak_updated: Emitted when streak changes
+        stats_updated: Emitted with a stats dictionary whenever they change.
+        streak_updated: Emitted with the current streak in seconds.
+        autosave_due: Emitted when it is time to write a recovery snapshot.
     """
-    
+
     stats_updated = pyqtSignal(dict)
-    auto_saved = pyqtSignal(str)  # Filepath
-    streak_updated = pyqtSignal(float)  # Current streak in seconds
-    
-    def __init__(self, auto_save_interval: int = 30):
+    streak_updated = pyqtSignal(float)
+    autosave_due = pyqtSignal()
+
+    def __init__(self, auto_save_interval: int = 30, history: HistoryStore | None = None):
         """
-        Initialize session manager.
-        
         Args:
-            auto_save_interval: Seconds between auto-saves
+            auto_save_interval: Seconds between recovery snapshots.
+            history: Store used for lifetime records; created if omitted.
         """
         super().__init__()
-        
-        # Session statistics
-        self.words_written = 0
-        self.characters_typed = 0
-        self.session_start_time = datetime.now()
-        self.total_active_time = 0.0  # Seconds
-        self.deletions_avoided = 0
-        self.current_streak = 0.0  # Current continuous typing streak
-        self.best_streak = 0.0  # Best streak ever
-        self.last_keystroke_time = datetime.now()
-        
-        # Auto-save setup
-        self.auto_save_interval = auto_save_interval
-        self.auto_save_timer = QTimer()
-        self.auto_save_timer.setInterval(auto_save_interval * 1000)
-        self.auto_save_timer.timeout.connect(self._on_auto_save)
-        
-        # Active time tracker
-        self.active_timer = QTimer()
-        self.active_timer.setInterval(1000)  # Update every second
-        self.active_timer.timeout.connect(self._update_active_time)
-        
-        # Load best streak from history
-        self._load_history()
-    
-    def start_session(self) -> None:
-        """Start a new writing session."""
-        self.session_start_time = datetime.now()
-        self.last_keystroke_time = datetime.now()
-        self.words_written = 0
-        self.characters_typed = 0
-        self.total_active_time = 0.0
-        self.deletions_avoided = 0
-        self.current_streak = 0.0
-        
-        # Start timers
+
+        self.history = history if history is not None else HistoryStore()
+        self.stats = SessionStats(best_streak=self.history.best_streak)
+
+        self._started_at = datetime.now()
+        self._session_clock = QElapsedTimer()
+        self._since_keystroke = QElapsedTimer()
+        self._streak_clock = QElapsedTimer()
+        self._previous_length = 0
+        self._active = False
+
+        self.auto_save_interval = max(5, int(auto_save_interval))
+        self.auto_save_timer = QTimer(self)
+        self.auto_save_timer.setInterval(self.auto_save_interval * 1000)
+        self.auto_save_timer.timeout.connect(self.autosave_due.emit)
+
+        self._heartbeat = QTimer(self)
+        self._heartbeat.setInterval(_HEARTBEAT_MS)
+        self._heartbeat.timeout.connect(self._on_heartbeat)
+
+    # ------------------------------------------------------------ lifecycle
+    def start_session(self, initial_text: str = "") -> None:
+        """Begin a new session, resetting all per-session counters.
+
+        Args:
+            initial_text: Text already in the editor (e.g. restored work),
+                which counts toward the word total but not toward typing.
+        """
+        self.stats = SessionStats(best_streak=self.history.best_streak)
+        self._started_at = datetime.now()
+        self._session_clock.restart()
+        self._since_keystroke.restart()
+        self._streak_clock.invalidate()
+        self._previous_length = len(initial_text)
+        self._active = True
+
+        self.stats.words = _count_words(initial_text)
+        self.stats.peak_words = self.stats.words
+
         self.auto_save_timer.start()
-        self.active_timer.start()
-        
-        self._emit_stats()
-    
-    def end_session(self) -> None:
-        """End the current session and save history."""
-        self.auto_save_timer.stop()
-        self.active_timer.stop()
-        
-        # Update best streak if needed
-        if self.current_streak > self.best_streak:
-            self.best_streak = self.current_streak
-        
-        self._save_history()
-    
-    def on_keystroke(self, text_content: str) -> None:
-        """
-        Handle keystroke event to update statistics.
-        
+        self._heartbeat.start()
+        self._emit()
+
+    def end_session(self, goal: GoalSummary | None = None) -> SessionRecord | None:
+        """Finish the session, persist it, and return the stored record.
+
         Args:
-            text_content: Current full text content
-        """
-        now = datetime.now()
-        time_since_last = (now - self.last_keystroke_time).total_seconds()
-        
-        # Update streak
-        if time_since_last < 5.0:  # Within 5 seconds = continuous
-            self.current_streak += time_since_last
-        else:
-            # Streak broken, check if it's a new best
-            if self.current_streak > self.best_streak:
-                self.best_streak = self.current_streak
-            self.current_streak = 0.0
-        
-        self.last_keystroke_time = now
-        
-        # Update word count
-        words = len(text_content.split()) if text_content else 0
-        self.words_written = words
-        
-        # Update character count
-        self.characters_typed = len(text_content)
-        
-        self._emit_stats()
-        self.streak_updated.emit(self.current_streak)
-    
-    def on_deletion_avoided(self) -> None:
-        """Called when user resumes typing before deletion completes."""
-        self.deletions_avoided += 1
-        self._emit_stats()
-    
-    def get_statistics(self) -> Dict[str, Any]:
-        """
-        Get current session statistics.
-        
+            goal: Optional goal details to store alongside the session.
+
         Returns:
-            Dictionary of statistics
+            The record written to history, or ``None`` if nothing was typed
+            (an app that is opened and closed should not pad the streak).
         """
-        elapsed = (datetime.now() - self.session_start_time).total_seconds()
-        
-        return {
-            "words_written": self.words_written,
-            "characters_typed": self.characters_typed,
-            "session_duration": elapsed,
-            "active_time": self.total_active_time,
-            "deletions_avoided": self.deletions_avoided,
-            "current_streak": self.current_streak,
-            "best_streak": self.best_streak,
-            "words_per_minute": self._calculate_wpm()
-        }
-    
-    def _calculate_wpm(self) -> float:
-        """Calculate words per minute based on active time."""
-        if self.total_active_time > 0:
-            minutes = self.total_active_time / 60.0
-            return round(self.words_written / minutes, 1) if minutes > 0 else 0.0
-        return 0.0
-    
-    def _update_active_time(self) -> None:
-        """Update total active writing time."""
-        now = datetime.now()
-        time_since_last = (now - self.last_keystroke_time).total_seconds()
-        
-        # Only count as active if keystroke within last 5 seconds
-        if time_since_last < 5.0:
-            self.total_active_time += 1.0
-    
-    def _emit_stats(self) -> None:
-        """Emit updated statistics signal."""
-        self.stats_updated.emit(self.get_statistics())
-    
-    def _on_auto_save(self) -> None:
-        """
-        Called by auto-save timer.
-        Note: Actual saving is done by the main application which has access to text.
-        This just emits a signal.
-        """
-        # The main window will connect to this and perform the save
-        pass
-    
-    def _load_history(self) -> None:
-        """Load session history from file."""
-        history_path = "app/assets/sessions/history.json"
-        
-        if os.path.exists(history_path):
-            try:
-                with open(history_path, 'r') as f:
-                    history = json.load(f)
-                    self.best_streak = history.get("best_streak", 0.0)
-            except (json.JSONDecodeError, IOError):
-                self.best_streak = 0.0
-        else:
-            self.best_streak = 0.0
-    
-    def _save_history(self) -> None:
-        """Save session history to file."""
-        history_path = "app/assets/sessions/history.json"
-        
-        # Ensure directory exists
-        os.makedirs(os.path.dirname(history_path), exist_ok=True)
-        
-        history = {
-            "best_streak": self.best_streak,
-            "last_session": self.session_start_time.isoformat(),
-            "total_sessions": self._get_session_count() + 1
-        }
-        
-        try:
-            with open(history_path, 'w') as f:
-                json.dump(history, f, indent=2)
-        except IOError as e:
-            print(f"Error saving history: {e}")
-    
-    def _get_session_count(self) -> int:
-        """Get total number of sessions from history."""
-        history_path = "app/assets/sessions/history.json"
-        
-        if os.path.exists(history_path):
-            try:
-                with open(history_path, 'r') as f:
-                    history = json.load(f)
-                    return history.get("total_sessions", 0)
-            except (json.JSONDecodeError, IOError):
-                return 0
-        return 0
-    
-    def set_auto_save_interval(self, seconds: int) -> None:
-        """
-        Change auto-save interval.
-        
+        if not self._active:
+            return None
+
+        self._active = False
+        self._close_streak()
+        self.auto_save_timer.stop()
+        self._heartbeat.stop()
+        self._refresh_derived()
+
+        if self.stats.characters_typed == 0:
+            return None
+
+        record = SessionRecord(
+            started_at=self._started_at.isoformat(timespec="seconds"),
+            ended_at=datetime.now().isoformat(timespec="seconds"),
+            duration=round(self.stats.session_duration, 1),
+            active_time=round(self.stats.active_time, 1),
+            words=self.stats.words,
+            words_lost=self.stats.words_lost,
+            characters_typed=self.stats.characters_typed,
+            wpm=self.stats.wpm,
+            longest_streak=round(self.stats.longest_streak, 1),
+            runs_survived=self.stats.runs_survived,
+        )
+
+        if goal is not None:
+            record.goal_kind = goal.kind
+            record.goal_target = goal.target
+            record.goal_met = goal.met
+
+        self.history.add(record)
+        return record
+
+    # ------------------------------------------------------------- tracking
+    def on_typed(self, text: str) -> None:
+        """Record real typing by the writer.
+
         Args:
-            seconds: New interval in seconds
+            text: Full editor contents after the edit.
         """
-        self.auto_save_interval = seconds
-        self.auto_save_timer.setInterval(seconds * 1000)
+        length = len(text)
+        added = max(0, length - self._previous_length)
+        self._previous_length = length
+
+        gap = self._since_keystroke.elapsed() / 1000.0 if self._since_keystroke.isValid() else 0.0
+        self._since_keystroke.restart()
+
+        if gap > IDLE_CUTOFF:
+            self._close_streak()
+
+        if not self._streak_clock.isValid():
+            self._streak_clock.restart()
+
+        self.stats.characters_typed += added
+        self.stats.words = _count_words(text)
+        self.stats.peak_words = max(self.stats.peak_words, self.stats.words)
+
+        self._refresh_derived()
+        self._emit()
+        self.streak_updated.emit(self.stats.current_streak)
+
+    def on_decayed(self, text: str, removed: str) -> None:
+        """Record text destroyed by decay.
+
+        Args:
+            text: Full editor contents after the removal.
+            removed: The fragment that was eaten.
+        """
+        self._previous_length = len(text)
+        self.stats.characters_lost += len(removed)
+        self.stats.words = _count_words(text)
+        self.stats.words_lost = max(0, self.stats.peak_words - self.stats.words)
+        self._refresh_derived()
+        self._emit()
+
+    def on_run_survived(self) -> None:
+        """Record that the writer typed their way out of an active decay run."""
+        self.stats.runs_survived += 1
+        self._emit()
+
+    def on_run_lost(self) -> None:
+        """Record that a decay run emptied the document."""
+        self.stats.runs_lost += 1
+        self._emit()
+
+    def on_text_replaced(self, text: str) -> None:
+        """Resync counters after a programmatic replacement (load/restore)."""
+        self._previous_length = len(text)
+        self.stats.words = _count_words(text)
+        self.stats.peak_words = max(self.stats.peak_words, self.stats.words)
+        self._refresh_derived()
+        self._emit()
+
+    # ------------------------------------------------------------- readings
+    def get_statistics(self) -> dict[str, Any]:
+        """Return the current statistics as a dictionary."""
+        self._refresh_derived()
+        return self.stats.as_dict()
+
+    def _refresh_derived(self) -> None:
+        """Recompute values that depend on the clock."""
+        if self._session_clock.isValid():
+            self.stats.session_duration = self._session_clock.elapsed() / 1000.0
+
+        if self._streak_clock.isValid():
+            self.stats.current_streak = self._streak_clock.elapsed() / 1000.0
+        else:
+            self.stats.current_streak = 0.0
+
+        self.stats.longest_streak = max(self.stats.longest_streak, self.stats.current_streak)
+        self.stats.best_streak = max(self.stats.best_streak, self.stats.longest_streak)
+
+        minutes = self.stats.active_time / 60.0
+        self.stats.wpm = round(self.stats.words / minutes, 1) if minutes >= 0.05 else 0.0
+
+    def _close_streak(self) -> None:
+        """End the current streak, keeping it if it is a personal best."""
+        if self._streak_clock.isValid():
+            streak = self._streak_clock.elapsed() / 1000.0
+            self.stats.longest_streak = max(self.stats.longest_streak, streak)
+            self.stats.best_streak = max(self.stats.best_streak, self.stats.longest_streak)
+        self._streak_clock.invalidate()
+        self.stats.current_streak = 0.0
+
+    def _on_heartbeat(self) -> None:
+        """Accrue active time and expire stale streaks."""
+        gap = self._since_keystroke.elapsed() / 1000.0 if self._since_keystroke.isValid() else 999.0
+
+        if gap <= IDLE_CUTOFF:
+            self.stats.active_time += _HEARTBEAT_MS / 1000.0
+        elif self._streak_clock.isValid():
+            self._close_streak()
+            self.streak_updated.emit(0.0)
+
+        self._refresh_derived()
+        self._emit()
+
+    def _emit(self) -> None:
+        self.stats_updated.emit(self.stats.as_dict())
+
+    # -------------------------------------------------------------- config
+    def set_auto_save_interval(self, seconds: int) -> None:
+        """Change the interval between recovery snapshots."""
+        self.auto_save_interval = max(5, int(seconds))
+        self.auto_save_timer.setInterval(self.auto_save_interval * 1000)
+
+
+def _count_words(text: str) -> int:
+    """Count whitespace-separated words."""
+    return len(text.split()) if text and text.strip() else 0

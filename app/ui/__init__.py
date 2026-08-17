@@ -1,1 +1,1 @@
-"""UI Components"""
+"""Widgets, dialogs and the theme system."""
