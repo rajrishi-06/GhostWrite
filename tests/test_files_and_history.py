@@ -318,3 +318,47 @@ def test_migration_never_clobbers_newer_data(tmp_path, monkeypatch):
 def test_migration_is_silent_when_there_is_nothing_to_do(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert paths.migrate_legacy_data() == []
+
+
+# ------------------------------------------------------ boolean round-trip
+def test_stored_booleans_round_trip(isolated_data_dir):
+    HistoryStore().add(_record(goal_kind="words", goal_target=500, goal_met=False))
+    assert HistoryStore().records()[0].goal_met is False
+
+
+@pytest.mark.parametrize("value, expected", [("false", False), ("true", True), (False, False)])
+def test_string_booleans_in_history_are_parsed(isolated_data_dir, value, expected):
+    """`bool("false")` is True, which read a missed goal back as a met one."""
+    paths.history_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.history_file().write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "sessions": [
+                    {
+                        "started_at": datetime.now().isoformat(timespec="seconds"),
+                        "ended_at": datetime.now().isoformat(timespec="seconds"),
+                        "goal_met": value,
+                    }
+                ],
+            }
+        )
+    )
+    assert HistoryStore().records()[0].goal_met is expected
+
+
+def test_goals_met_is_not_inflated_by_string_booleans(isolated_data_dir):
+    paths.history_file().parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().isoformat(timespec="seconds")
+    paths.history_file().write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "sessions": [
+                    {"started_at": stamp, "ended_at": stamp, "goal_met": "false"},
+                    {"started_at": stamp, "ended_at": stamp, "goal_met": "true"},
+                ],
+            }
+        )
+    )
+    assert HistoryStore().summary().goals_met == 1

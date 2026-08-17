@@ -7,7 +7,6 @@ continuously. These four fill that gap.
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Sequence
 from datetime import date
 
@@ -278,6 +277,9 @@ class Toast(QWidget):
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self._fade_out)
 
+        self._fading_out = False
+        self._animation.finished.connect(self._on_animation_finished)
+
         self._theme: Theme | None = None
         self.hide()
 
@@ -328,6 +330,10 @@ class Toast(QWidget):
         self.show()
         self.raise_()
 
+        # A new message cancels any dismissal already under way.
+        self._fading_out = False
+        self._hide_timer.stop()
+
         self._animation.stop()
         self._animation.setDuration(160)
         self._animation.setStartValue(self._effect.opacity())
@@ -346,18 +352,26 @@ class Toast(QWidget):
         self.move(QPoint(max(8, x), max(8, y)))
 
     def _fade_out(self) -> None:
+        """Start the dismissal fade."""
+        self._fading_out = True
         self._animation.stop()
         self._animation.setDuration(320)
         self._animation.setStartValue(self._effect.opacity())
         self._animation.setEndValue(0.0)
-        self._animation.finished.connect(self._finish_hide)
         self._animation.start()
 
-    def _finish_hide(self) -> None:
-        with contextlib.suppress(TypeError):
-            self._animation.finished.disconnect(self._finish_hide)
-        if self._effect.opacity() <= 0.01:
+    def _on_animation_finished(self) -> None:
+        """Hide the widget once a dismissal fade has actually completed.
+
+        The connection is made once, in the constructor. Connecting inside
+        ``_fade_out`` meant a toast interrupted mid-fade left its
+        connection behind - ``QAbstractAnimation.stop()`` does not emit
+        ``finished`` - so the next animation to complete could invoke this
+        more than once.
+        """
+        if self._fading_out and self._effect.opacity() <= 0.01:
             self.hide()
+            self._fading_out = False
 
 
 class MetricTile(QWidget):

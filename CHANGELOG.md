@@ -33,6 +33,13 @@ The first release where the headline feature actually works.
   tracked separately from what survives.
 - Opening a dialog no longer costs you a paragraph — decay pauses while a
   modal is open.
+- **Boolean settings edited by hand are read correctly.** Coercion used
+  `bool(value)`, so `"false"`, `"no"`, `"off"` and `"0"` all evaluated to
+  `True` — turning a setting off by hand turned it on. The same bug read
+  `goal_met` back out of session history inverted.
+- The save toast no longer reconnects its animation signal on every
+  dismissal, which could fire the hide handler more than once when one
+  toast interrupted another mid-fade.
 
 ### Added
 
@@ -54,7 +61,8 @@ The first release where the headline feature actually works.
   filenames.
 - Decay acceleration, a configurable grace period, and non-blocking toasts in
   place of modal save confirmations.
-- 157 tests, `ruff` linting, and CI across Linux, macOS and Windows.
+- A headless test suite, `ruff` linting, and CI across Linux, macOS and
+  Windows on Python 3.9 and 3.12.
 
 ### Changed
 

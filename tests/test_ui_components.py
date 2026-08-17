@@ -284,3 +284,55 @@ def test_format_duration(seconds, expected):
 
 def test_format_duration_handles_negatives():
     assert format_duration(-10) == "0s"
+
+
+def test_toast_hides_only_after_a_real_fade_out(qapp, editor, pump):
+    """The hide handler is connected once, not on every dismissal."""
+    toast = Toast(editor)
+    toast.apply_theme(editor.theme)
+    toast.DURATION_MS = 40
+
+    toast.show_message("first", "info")
+    pump(400)
+    assert not toast.isVisibleTo(editor)
+
+
+def test_a_new_toast_cancels_a_running_fade(qapp, editor, pump):
+    """Interrupting a fade must not leave the widget hidden or half-faded."""
+    toast = Toast(editor)
+    toast.apply_theme(editor.theme)
+    toast.DURATION_MS = 40
+
+    toast.show_message("first", "info")
+    pump(60)
+    assert toast._fading_out, "the first toast should be dismissing by now"
+
+    # Give the second toast a long dwell so its own dismissal timer cannot
+    # fire before the assertions below.
+    toast.DURATION_MS = 5000
+    toast.show_message("second", "success")
+    pump(120)
+
+    assert toast.isVisibleTo(editor)
+    assert toast._label.text() == "second"
+    assert not toast._fading_out
+
+
+def test_toast_fade_signal_is_connected_exactly_once(qapp, editor, pump):
+    """Repeated show/dismiss cycles must not accumulate connections."""
+    toast = Toast(editor)
+    toast.apply_theme(editor.theme)
+    toast.DURATION_MS = 30
+
+    calls = []
+    original = toast._on_animation_finished
+    toast._on_animation_finished = lambda: (calls.append(1), original())[1]
+    toast._animation.finished.disconnect()
+    toast._animation.finished.connect(toast._on_animation_finished)
+
+    for _ in range(3):
+        toast.show_message("cycle", "info")
+        pump(420)
+
+    # One fade-in and one fade-out completion per cycle, never more.
+    assert len(calls) <= 6

@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from app.utils import paths
 from app.utils.atomic import read_json, write_json_atomic
+from app.utils.coerce import to_bool
 from app.utils.logging_setup import get_logger
 
 log = get_logger("config")
@@ -36,7 +37,9 @@ class Setting:
         """Return ``value`` converted and clamped, or the default if unusable."""
         try:
             if self.kind is bool:
-                coerced = bool(value)
+                # Not bool(value): bool("false") is True, and a hand-edited
+                # config saying "false" must not switch the setting on.
+                coerced = to_bool(value, default=bool(self.default))
             elif self.kind is float:
                 coerced = float(value)
             elif self.kind is int:

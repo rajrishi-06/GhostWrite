@@ -15,6 +15,7 @@ from typing import Any
 
 from app.utils import paths
 from app.utils.atomic import read_json, write_json_atomic
+from app.utils.coerce import to_bool
 from app.utils.logging_setup import get_logger
 
 log = get_logger("history")
@@ -64,9 +65,15 @@ class SessionRecord:
             ended_at=str(known.pop("ended_at", "") or datetime.now().isoformat()),
         )
         for key, value in known.items():
-            expected = type(getattr(record, key))
+            current = getattr(record, key)
+            expected = type(current)
             try:
-                setattr(record, key, expected(value))
+                # bool is handled separately: bool("false") is True, which
+                # would flip a stored goal_met the wrong way on read.
+                if expected is bool:
+                    setattr(record, key, to_bool(value, default=current))
+                else:
+                    setattr(record, key, expected(value))
             except (TypeError, ValueError):
                 continue
         return record

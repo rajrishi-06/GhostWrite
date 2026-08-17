@@ -220,3 +220,60 @@ def test_every_mode_has_a_label_and_description():
     for mode in DeletionMode:
         assert mode.label
         assert mode.description
+
+
+# ---------------------------------------------------- line mode boundaries
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("first\nsecond", "first"),
+        ("first\nsecond\n", "first"),
+        ("first\nsecond\n\n", "first"),
+        ("para one\n\npara two\n\n", "para one\n"),
+        ("only one line", ""),
+        ("only one line\n\n\n", ""),
+        ("first\n\n\n\n", ""),
+    ],
+)
+def test_line_mode_eats_one_visible_line_per_step(engine, surface, text, expected):
+    """Trailing newlines are consumed with the line they follow.
+
+    Deleting only a trailing newline would be a step in which nothing
+    visibly changed - a dead frame in the decay animation. So a step takes
+    the last line of *text* plus any blank lines hanging off it. What it
+    must never do is take two lines of prose at once, which the cases here
+    pin down.
+    """
+    surface.setPlainText(text)
+    engine.set_mode(DeletionMode.LINE)
+    engine._perform_deletion()
+    assert surface.toPlainText() == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["a\nb\nc", "a\nb\nc\n", "a\n\nb\n\nc\n\n", "\n\n\n", "one line only"],
+)
+def test_line_mode_always_terminates(engine, surface, text):
+    """However the newlines fall, repeated steps must empty the document."""
+    surface.setPlainText(text)
+    engine.set_mode(DeletionMode.LINE)
+
+    for _ in range(40):
+        if not surface.toPlainText():
+            break
+        before = surface.toPlainText()
+        engine._perform_deletion()
+        assert len(surface.toPlainText()) < len(before), "a step made no progress"
+
+    assert surface.toPlainText() == ""
+
+
+def test_line_mode_never_eats_two_lines_of_prose(engine, surface):
+    surface.setPlainText("alpha\nbeta\ngamma\n")
+    engine.set_mode(DeletionMode.LINE)
+    engine._perform_deletion()
+
+    remaining = surface.toPlainText()
+    assert "beta" in remaining, "beta was taken along with gamma"
+    assert "gamma" not in remaining

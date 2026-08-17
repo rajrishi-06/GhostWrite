@@ -146,3 +146,34 @@ def test_setting_coercion_handles_booleans():
 def test_every_default_is_valid_under_its_own_schema():
     for key, setting in SCHEMA.items():
         assert setting.coerce(setting.default) == setting.default, key
+
+
+# --------------------------------------------------------- boolean parsing
+@pytest.mark.parametrize("value", ["false", "False", "FALSE", "no", "off", "0", "n", ""])
+def test_falsey_strings_turn_a_setting_off(config, value):
+    """`bool("false")` is True, so hand-editing a setting off turned it on."""
+    config.settings["sound_enabled"] = True
+    assert config.set("sound_enabled", value) is False
+
+
+@pytest.mark.parametrize("value", ["true", "True", "yes", "on", "1", "y"])
+def test_truthy_strings_turn_a_setting_on(config, value):
+    assert config.set("sound_enabled", value) is True
+
+
+def test_real_booleans_still_pass_through(config):
+    assert config.set("sound_enabled", False) is False
+    assert config.set("sound_enabled", True) is True
+
+
+def test_an_unreadable_boolean_falls_back_to_the_default(config):
+    # "maybe" carries no intent; guessing either way would be worse.
+    assert config.set("undo_enabled", "maybe") is DEFAULT_CONFIG["undo_enabled"]
+
+
+def test_falsey_booleans_survive_a_reload(isolated_data_dir):
+    """The end-to-end version: hand-edit the file, reopen the app."""
+    paths.config_file().write_text(json.dumps({"sound_enabled": "false", "undo_enabled": "0"}))
+    config = Config()
+    assert config.get("sound_enabled") is False
+    assert config.get("undo_enabled") is False

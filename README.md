@@ -192,6 +192,7 @@ app/
     ├── config.py            Schema-validated settings
     ├── file_handler.py      Documents, snapshots, recovery
     ├── history.py           Session history store
+    ├── coerce.py            Shared value parsing for hand-edited JSON
     └── atomic.py            Crash-safe writes
 ```
 
@@ -215,7 +216,7 @@ survived) and live readings (words on the page). Loss is the difference.
 ```bash
 pip install -e ".[dev]"
 
-QT_QPA_PLATFORM=offscreen pytest    # 157 tests, no display needed
+QT_QPA_PLATFORM=offscreen pytest    # full suite, no display needed
 ruff check . && ruff format --check .
 
 QT_QPA_PLATFORM=offscreen python tools/screenshot.py docs/images
