@@ -11,7 +11,15 @@ import contextlib
 from collections.abc import Sequence
 from datetime import date
 
-from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt, QTimer
+from PyQt6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPropertyAnimation,
+    QRectF,
+    Qt,
+    QTimer,
+    pyqtSignal,
+)
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QGraphicsOpacityEffect,
@@ -374,3 +382,28 @@ class MetricTile(QWidget):
     def set_value(self, value: str) -> None:
         """Update the displayed number."""
         self.value_label.setText(value)
+
+
+class ClickableLabel(QLabel):
+    """A label that behaves like a button.
+
+    Used for the header's goal chip. The alternative - reassigning
+    ``mousePressEvent`` on a plain QLabel from another module - works, but it
+    silently breaks the moment anything else needs that handler.
+
+    Signals:
+        clicked: Emitted on a left-button release inside the label.
+    """
+
+    clicked = pyqtSignal()
+
+    def __init__(self, text: str = "", parent: QWidget | None = None):
+        super().__init__(text, parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        if event.button() is Qt.MouseButton.LeftButton and self.rect().contains(
+            event.position().toPoint()
+        ):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)

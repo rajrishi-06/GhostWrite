@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QWidget
 
@@ -60,7 +59,6 @@ class MainWindow(QMainWindow):
         self.editor.notify.connect(self.editor.show_toast)
         self.editor.text_changed.connect(self._on_text_changed)
         self.editor.session_manager.autosave_due.connect(self.autosave)
-        self.editor.goal_chip.mousePressEvent = self._on_goal_chip_clicked
 
     def _setup_shortcuts(self) -> None:
         """Bind every keyboard shortcut."""
@@ -138,7 +136,7 @@ class MainWindow(QMainWindow):
         )
         if reply is QMessageBox.StandardButton.Yes:
             self.editor.goal.abandon()
-            self.editor._refresh_goal_display()
+            self.editor.refresh_goal_display()
             return False
         return True
 
@@ -171,7 +169,7 @@ class MainWindow(QMainWindow):
         self._dirty_since_save = False
         self.file_handler.clear_recovery()
         self.editor.show_toast(f"Saved to {path.name}", "success")
-        self.editor._set_status(f"Saved to {path}", tone="success")
+        self.editor.set_status(f"Saved to {path}", tone="success")
 
     def save_as(self) -> None:
         """Save to a location chosen by the writer."""
@@ -322,11 +320,6 @@ class MainWindow(QMainWindow):
         finally:
             self.editor.resume_decay()
 
-    def _on_goal_chip_clicked(self, event) -> None:
-        """Make the header's goal chip clickable."""
-        if event.button() is Qt.MouseButton.LeftButton:
-            self.show_session_dialog()
-
     # =====================================================================
     # window modes
     # =====================================================================
@@ -354,7 +347,7 @@ class MainWindow(QMainWindow):
         self.editor.set_text("")
         self.editor.session_manager.start_session()
         self.editor.goal.reset()
-        self.editor._refresh_goal_display()
+        self.editor.refresh_goal_display()
         self._last_saved_path = None
         self._dirty_since_save = False
         self.editor.show_toast("New session")

@@ -92,18 +92,18 @@ def main() -> int:
 
     window.editor.set_text(SAMPLE)
     window.editor.start_goal(GoalKind.WORDS, 500, hardcore=False)
-    window.editor._set_status("Writing.")
+    window.editor.set_status("Writing.")
     _shoot(window, out / "editor-midnight.png")
 
     # The countdown mid-drain, with the ember glow on the trailing words.
     window.editor.decay_bar.set_progress(0.82)
     window.editor.deletion_engine.show_ember(0.75)
-    window.editor._set_status("1.1s", tone="warn")
+    window.editor.set_status("1.1s", tone="warn")
     _shoot(window, out / "editor-warning.png")
 
     # Active decay.
     window.editor.decay_bar.set_decaying(True)
-    window.editor._set_status("Vanishing - type to stop it", tone="danger")
+    window.editor.set_status("Vanishing - type to stop it", tone="danger")
     _shoot(window, out / "editor-decaying.png")
     window.editor.decay_bar.set_decaying(False)
 
@@ -111,12 +111,12 @@ def main() -> int:
     config.set("theme", "paper")
     window.apply_theme()
     window.editor.deletion_engine.clear_formatting()
-    window.editor._set_status("Writing.")
+    window.editor.set_status("Writing.")
     _shoot(window, out / "editor-paper.png")
 
     config.set("theme", "sepia")
     window.apply_theme()
-    window.editor._set_status("Writing.")
+    window.editor.set_status("Writing.")
     _shoot(window, out / "editor-sepia.png")
 
     config.set("theme", "midnight")

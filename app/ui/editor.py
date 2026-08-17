@@ -39,7 +39,7 @@ from app.core.session_manager import GoalSummary, SessionManager
 from app.core.sound import Cue, SoundPlayer
 from app.core.timer import DecayController, DecayState
 from app.ui.theme import Theme, get_theme
-from app.ui.widgets import DecayBar, GoalRing, Toast, blend
+from app.ui.widgets import ClickableLabel, DecayBar, GoalRing, Toast, blend
 from app.utils.config import Config
 from app.utils.history import HistoryStore
 
@@ -141,10 +141,10 @@ class EditorWidget(QWidget):
         self.goal_ring.setToolTip("Session goal progress")
         row.addWidget(self.goal_ring)
 
-        self.goal_chip = QLabel("Free write", header)
+        self.goal_chip = ClickableLabel("Free write", header)
         self.goal_chip.setObjectName("GoalChip")
-        self.goal_chip.setCursor(Qt.CursorShape.PointingHandCursor)
         self.goal_chip.setToolTip("Set a session goal  (Ctrl+G)")
+        self.goal_chip.clicked.connect(self.goal_requested.emit)
         row.addWidget(self.goal_chip)
 
         row.addStretch(1)
@@ -338,7 +338,7 @@ class EditorWidget(QWidget):
             self.timeout_combo.blockSignals(False)
             self.mode_combo.blockSignals(False)
 
-        self._refresh_goal_display()
+        self.refresh_goal_display()
 
     # =====================================================================
     # typing and decay
@@ -367,7 +367,7 @@ class EditorWidget(QWidget):
         else:
             self.decay.stop()
             self.decay_bar.set_progress(0.0)
-            self._set_status("Ready when you are.")
+            self.set_status("Ready when you are.")
 
         if rescued and self.config.get("motivation_mode"):
             self._show_rescue_message()
@@ -388,12 +388,12 @@ class EditorWidget(QWidget):
             self.deletion_engine.show_ember(intensity)
 
         if self.decay.state is DecayState.WARNING:
-            self._set_status(f"{remaining:.1f}s", tone="warn")
+            self.set_status(f"{remaining:.1f}s", tone="warn")
 
     def _on_decay_state(self, state: DecayState) -> None:
         """React to a countdown state transition."""
         if state is DecayState.SAFE:
-            self._set_status("Writing.")
+            self.set_status("Writing.")
             self.deletion_engine.clear_ember()
         elif state is DecayState.IDLE:
             self.decay_bar.set_decaying(False)
@@ -402,7 +402,7 @@ class EditorWidget(QWidget):
     def _on_warning(self) -> None:
         """The countdown has entered its final seconds."""
         if self.config.get("visual_warning"):
-            self._set_status("Keep going...", tone="warn")
+            self.set_status("Keep going...", tone="warn")
         self.sound.play(Cue.WARNING)
 
     def _on_expired(self) -> None:
@@ -412,7 +412,7 @@ class EditorWidget(QWidget):
     def _on_deletion_started(self) -> None:
         """Decay has begun."""
         self.decay_bar.set_decaying(True)
-        self._set_status("Vanishing - type to stop it", tone="danger")
+        self.set_status("Vanishing - type to stop it", tone="danger")
         self.sound.play(Cue.DECAY)
 
     def _on_deletion_stopped(self) -> None:
@@ -431,14 +431,14 @@ class EditorWidget(QWidget):
         self.decay_bar.set_progress(0.0)
         message = LOSS_MESSAGES[self._loss_index % len(LOSS_MESSAGES)]
         self._loss_index += 1
-        self._set_status(message, tone="danger")
+        self.set_status(message, tone="danger")
         self.notify.emit(message, "danger")
 
     def _show_rescue_message(self) -> None:
         """Acknowledge a survived decay run."""
         message = RESCUE_MESSAGES[self._rescue_index % len(RESCUE_MESSAGES)]
         self._rescue_index += 1
-        self._set_status(message, tone="success")
+        self.set_status(message, tone="success")
 
     # =====================================================================
     # statistics, goals
@@ -480,10 +480,10 @@ class EditorWidget(QWidget):
         """Celebrate a met goal."""
         self.sound.play(Cue.GOAL)
         message = f"Goal reached - {self.goal.target} {self.goal.unit()}."
-        self._set_status(message, tone="success")
+        self.set_status(message, tone="success")
         self.notify.emit(message + " Your work is unlocked.", "success")
 
-    def _refresh_goal_display(self) -> None:
+    def refresh_goal_display(self) -> None:
         """Sync the goal chip and ring with the current goal."""
         self.goal_ring.set_progress(self.goal.fraction, self.goal.met)
         self.goal_chip.setText(self.goal.label())
@@ -500,7 +500,7 @@ class EditorWidget(QWidget):
                 **({"goal_minutes": target} if kind is GoalKind.MINUTES else {}),
             }
         )
-        self._refresh_goal_display()
+        self.refresh_goal_display()
 
     # =====================================================================
     # header controls
@@ -519,7 +519,7 @@ class EditorWidget(QWidget):
         mode = DeletionMode.from_string(self.mode_combo.itemData(index) or "word")
         self.deletion_engine.set_mode(mode)
         self.config.set("deletion_mode", mode.value)
-        self._set_status(mode.description)
+        self.set_status(mode.description)
 
     # =====================================================================
     # appearance
@@ -716,7 +716,7 @@ class EditorWidget(QWidget):
         if self.get_text().strip():
             self.decay.resume()
 
-    def _set_status(self, message: str, tone: str = "muted") -> None:
+    def set_status(self, message: str, tone: str = "muted") -> None:
         """Write a message into the status bar."""
         colour = {
             "success": self.theme.success,
