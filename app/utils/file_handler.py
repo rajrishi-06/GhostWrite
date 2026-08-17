@@ -1,140 +1,240 @@
-"""File handling operations for saving and loading text."""
-import os
+"""Reading and writing the user's words.
+
+Two distinct jobs live here:
+
+* **Documents** - what the writer explicitly saves or exports. These go to
+  a human-friendly folder (``~/Documents/GhostWrite`` by default).
+* **Snapshots** - the rolling autosave and the crash-recovery file. These
+  live in the app data directory and are the safety net that makes a
+  text-destroying app trustworthy.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from pathlib import Path
+from typing import List, Optional
+
+from app.utils import paths
+from app.utils.atomic import write_text_atomic
+from app.utils.logging_setup import get_logger
+
+log = get_logger("files")
+
+RECOVERY_NAME = "recovery.txt"
+_UNSAFE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """A saved piece of writing on disk."""
+
+    path: Path
+    modified: datetime
+    size: int
+    preview: str
+
+    @property
+    def name(self) -> str:
+        return self.path.name
+
+
+def slugify(text: str, max_words: int = 6) -> str:
+    """Build a filename stem from the opening words of a piece.
+
+    ``"The night was warm and..."`` becomes ``"the-night-was-warm-and"``,
+    which is far easier to find later than a bare timestamp.
+    """
+    words = re.findall(r"[\w']+", text.lower(), flags=re.UNICODE)[:max_words]
+    slug = "-".join(words).strip("-")
+    slug = _UNSAFE_CHARS.sub("", slug)
+    return slug[:60] or "untitled"
 
 
 class FileHandler:
-    """Handles file I/O operations for text saving and loading."""
-    
-    def __init__(self, default_directory: str = "outputs"):
+    """File I/O for documents, autosaves and recovery snapshots."""
+
+    def __init__(self, default_directory: Optional[str | Path] = None):
         """
-        Initialize file handler.
-        
         Args:
-            default_directory: Default directory for saving files
+            default_directory: Where saved documents are written. Defaults
+                to ``~/Documents/GhostWrite``.
         """
-        self.default_directory = default_directory
-        self._ensure_directory_exists(default_directory)
-    
-    def _ensure_directory_exists(self, directory: str) -> None:
-        """
-        Ensure a directory exists, creating it if necessary.
-        
+        self.default_directory = (
+            Path(default_directory).expanduser()
+            if default_directory
+            else paths.default_output_dir()
+        )
+
+    # ----------------------------------------------------------- documents
+    def generate_filename(
+        self, extension: str = "md", prefix: str = "", text: str = ""
+    ) -> str:
+        """Build a timestamped, content-derived filename.
+
         Args:
-            directory: Directory path to check/create
-        """
-        if not os.path.exists(directory):
-            os.makedirs(directory, exist_ok=True)
-    
-    def generate_filename(self, extension: str = "txt", prefix: str = "writing") -> str:
-        """
-        Generate a timestamped filename.
-        
-        Args:
-            extension: File extension without dot
-            prefix: Filename prefix
-            
+            extension: File extension without the dot.
+            prefix: Optional explicit stem; overrides the content slug.
+            text: Content used to derive a readable stem.
+
         Returns:
-            Generated filename
+            A filename such as ``2026-08-17-1432-the-night-was-warm.md``.
         """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        return f"{prefix}_{timestamp}.{extension}"
-    
-    def save_text(self, text: str, filename: Optional[str] = None, 
-                  directory: Optional[str] = None, extension: str = "txt") -> str:
-        """
-        Save text to a file.
-        
+        stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
+        stem = prefix or slugify(text)
+        return f"{stamp}-{stem}.{extension}"
+
+    def save_text(
+        self,
+        text: str,
+        filename: Optional[str] = None,
+        directory: Optional[str | Path] = None,
+        extension: str = "md",
+    ) -> Path:
+        """Write ``text`` to a document file atomically.
+
         Args:
-            text: Text content to save
-            filename: Optional filename. If None, generates timestamped name
-            directory: Optional directory. If None, uses default directory
-            extension: File extension (default: txt)
-            
+            text: Content to save.
+            filename: Optional filename; generated from the text if omitted.
+            directory: Optional destination; defaults to the output folder.
+            extension: Extension applied when ``filename`` lacks one.
+
         Returns:
-            Full path to the saved file
+            The path written.
+
+        Raises:
+            OSError: if the file could not be written.
         """
-        if directory is None:
-            directory = self.default_directory
-        
-        self._ensure_directory_exists(directory)
-        
+        target_dir = Path(directory).expanduser() if directory else self.default_directory
+
         if filename is None:
-            filename = self.generate_filename(extension)
-        elif not filename.endswith(f".{extension}"):
+            filename = self.generate_filename(extension=extension, text=text)
+        elif not Path(filename).suffix:
             filename = f"{filename}.{extension}"
-        
-        filepath = os.path.join(directory, filename)
-        
+
+        path = self._unique_path(target_dir / filename)
+        write_text_atomic(path, text)
+        log.info("Saved %d characters to %s", len(text), path)
+        return path
+
+    def export(self, text: str, path: str | Path, title: str = "") -> Path:
+        """Write ``text`` to an explicit path, adding front matter for Markdown.
+
+        Args:
+            text: Content to export.
+            path: Destination chosen by the user.
+            title: Optional heading inserted into Markdown exports.
+
+        Returns:
+            The path written.
+        """
+        path = Path(path).expanduser()
+        body = text
+
+        if path.suffix.lower() in {".md", ".markdown"} and title:
+            body = f"# {title}\n\n{text}"
+
+        write_text_atomic(path, body)
+        log.info("Exported %d characters to %s", len(text), path)
+        return path
+
+    def load_text(self, filepath: str | Path) -> str:
+        """Read a text file.
+
+        Raises:
+            OSError: if the file could not be read.
+        """
         try:
-            with open(filepath, 'w', encoding='utf-8') as f:
-                f.write(text)
-            return filepath
-        except IOError as e:
-            raise IOError(f"Failed to save file: {e}")
-    
-    def load_text(self, filepath: str) -> str:
+            return Path(filepath).read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            return Path(filepath).read_text(encoding="utf-8", errors="replace")
+
+    @staticmethod
+    def _unique_path(path: Path) -> Path:
+        """Return ``path``, or ``name-2.ext`` etc. if it already exists."""
+        if not path.exists():
+            return path
+        for counter in range(2, 1000):
+            candidate = path.with_name(f"{path.stem}-{counter}{path.suffix}")
+            if not candidate.exists():
+                return candidate
+        return path.with_name(f"{path.stem}-{datetime.now():%H%M%S}{path.suffix}")
+
+    # ----------------------------------------------------------- snapshots
+    def save_recovery(self, text: str, directory: Optional[str | Path] = None) -> Path:
+        """Overwrite the crash-recovery snapshot.
+
+        A single rolling file rather than a pile of timestamped ones: the
+        writer only ever wants the most recent state back.
         """
-        Load text from a file.
-        
-        Args:
-            filepath: Path to the file to load
-            
-        Returns:
-            Text content from the file
-        """
+        target = Path(directory).expanduser() if directory else paths.sessions_dir()
+        path = target / RECOVERY_NAME
+        write_text_atomic(path, text)
+        return path
+
+    def read_recovery(self, directory: Optional[str | Path] = None) -> Optional[str]:
+        """Return the recovery snapshot's contents, or ``None`` if absent/empty."""
+        target = Path(directory).expanduser() if directory else paths.sessions_dir()
+        path = target / RECOVERY_NAME
         try:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                return f.read()
-        except IOError as e:
-            raise IOError(f"Failed to load file: {e}")
-    
-    def save_recovery(self, text: str, directory: str = "app/assets/sessions") -> str:
-        """
-        Save a recovery file (for auto-save and crash recovery).
-        
-        Args:
-            text: Text content to save
-            directory: Directory for recovery files
-            
-        Returns:
-            Full path to the recovery file
-        """
-        return self.save_text(text, filename="recovery_autosave.txt", 
-                             directory=directory, extension="txt")
-    
-    def list_session_files(self, directory: str = "app/assets/sessions") -> list:
-        """
-        List all session files in a directory.
-        
-        Args:
-            directory: Directory to search
-            
-        Returns:
-            List of filenames
-        """
-        if not os.path.exists(directory):
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        return content if content.strip() else None
+
+    def recovery_timestamp(self, directory: Optional[str | Path] = None) -> Optional[datetime]:
+        """Return when the recovery snapshot was last written."""
+        target = Path(directory).expanduser() if directory else paths.sessions_dir()
+        path = target / RECOVERY_NAME
+        try:
+            return datetime.fromtimestamp(path.stat().st_mtime)
+        except OSError:
+            return None
+
+    def clear_recovery(self, directory: Optional[str | Path] = None) -> bool:
+        """Delete the recovery snapshot once its contents are safely saved."""
+        target = Path(directory).expanduser() if directory else paths.sessions_dir()
+        return self.delete_file(target / RECOVERY_NAME)
+
+    def archive_snapshot(self, text: str, directory: Optional[str | Path] = None) -> Path:
+        """Keep a dated copy of a finished session alongside the recovery file."""
+        target = Path(directory).expanduser() if directory else paths.sessions_dir()
+        name = datetime.now().strftime("session-%Y-%m-%d-%H%M%S.txt")
+        path = target / name
+        write_text_atomic(path, text)
+        return path
+
+    def list_session_files(self, directory: Optional[str | Path] = None) -> List[Snapshot]:
+        """List saved snapshots, newest first."""
+        target = Path(directory).expanduser() if directory else paths.sessions_dir()
+        if not target.is_dir():
             return []
-        
-        files = [f for f in os.listdir(directory) 
-                if f.endswith('.txt') or f.endswith('.md')]
-        return sorted(files, reverse=True)  # Most recent first
-    
-    def delete_file(self, filepath: str) -> bool:
-        """
-        Delete a file.
-        
-        Args:
-            filepath: Path to the file to delete
-            
-        Returns:
-            True if successful, False otherwise
-        """
+
+        snapshots: List[Snapshot] = []
+        for path in target.iterdir():
+            if path.suffix.lower() not in {".txt", ".md"} or not path.is_file():
+                continue
+            try:
+                stat = path.stat()
+                head = path.read_text(encoding="utf-8", errors="replace")[:160]
+            except OSError:
+                continue
+            snapshots.append(
+                Snapshot(
+                    path=path,
+                    modified=datetime.fromtimestamp(stat.st_mtime),
+                    size=stat.st_size,
+                    preview=" ".join(head.split()),
+                )
+            )
+
+        return sorted(snapshots, key=lambda item: item.modified, reverse=True)
+
+    def delete_file(self, filepath: str | Path) -> bool:
+        """Delete a file, returning whether it was there to delete."""
         try:
-            if os.path.exists(filepath):
-                os.remove(filepath)
-                return True
-            return False
-        except IOError:
+            Path(filepath).unlink()
+            return True
+        except OSError:
             return False

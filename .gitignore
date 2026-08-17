@@ -6,10 +6,16 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 build/
 dist/
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # IDE
 .vscode/
@@ -18,8 +24,12 @@ dist/
 *.swo
 
 # Application data
+# Settings and session history now live in the per-user data directory
+# (see app/utils/paths.py), but keep these rules for pre-1.0 checkouts.
+config.json
 app/assets/sessions/
 app/assets/*.db
+outputs/
 *.log
 
 # OS
